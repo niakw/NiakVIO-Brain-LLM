@@ -181,6 +181,7 @@ def _strong_causal_stall(row: dict[str, Any]) -> bool:
         not delta.get("newMethods")
         and not delta.get("newStages")
         and not delta.get("newResponseKinds")
+        and not delta.get("newPlayerResponseFields")
         and delta.get("stageAdvanced") is not True
     )
     buckets = delta.get("statusBucketDelta")

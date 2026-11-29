@@ -1,3 +1,10 @@
+## 2026-11-29 — Brain-LLM conserve le schéma player comme frontier causal
+
+- NiakVIO `cb70a3df4dc69db0469234077725390a3fb3aebe` ajoute `playerResponseFields/newPlayerResponseFields` sanitizés dans Deep/Learning/Repair. L'adapter Brain-LLM supprimait encore ces champs et `_strong_causal_stall()` aurait classé une nouvelle forme JSON comme aucun nouveau frontier.
+- L'adapter conserve désormais le summary/delta réseau borné utile à l'advisor, avec la même grammaire de `path:type`, max 64 et rejet autonome de champs sensibles (`key/token/auth/signature/secret/password/cookie/session/nonce`). Aucune valeur/URL/header/body/cookie/token n'est conservé.
+- `newPlayerResponseFields` empêche désormais un faux strong-stall : découvrir `results[].servers[].embed:string` est un progrès causal même sans nouvelle méthode/stage/kind. Une ligne non exécutée ne peut pas écraser le summary/delta d'une exécution canonique pendant la fusion de mémoire.
+- Test ajouté : schema valide traverse mémoire + compact prompt; URL et `token:string` sont supprimés; le profil n'est pas épuisé par erreur. Aucun pouvoir de mutation/preuve/publication ajouté.
+
 ## 2026-11-27 — Resolver V2 evidence must survive the NiakVIO → Brain adapter
 
 - NiakVIO's current source probe legitimately emits 13 bounded observations when the opaque resolver is exercised and persists the diagnostic lead `catalogue_inline_token_resolver_observed_unverified`. The Brain adapter still enforced the older V1 ceiling (12) and only two pre-resolver hypotheses, so a valid V2 row was silently discarded before prompt construction.

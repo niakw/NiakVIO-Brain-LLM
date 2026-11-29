@@ -1844,6 +1844,70 @@ def _provider_current_repair_execution(
     }
 
 
+_RESPONSE_FIELD_TOKEN = re.compile(
+    r"^[A-Za-z_$][\w$-]{0,47}(?:\[\])?"
+    r"(?:\.[A-Za-z_$][\w$-]{0,47}(?:\[\])?){0,5}:"
+    r"(?:string|number|boolean|object|array|null)$"
+)
+_SENSITIVE_RESPONSE_FIELD = re.compile(
+    r"key|token|auth|signature|secret|password|cookie|session|nonce",
+    re.IGNORECASE,
+)
+
+
+def _safe_player_response_fields(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for raw in value[:256]:
+        text = str(raw or "").strip()
+        path = text.rsplit(":", 1)[0] if ":" in text else ""
+        if (
+            len(text) <= 192
+            and _RESPONSE_FIELD_TOKEN.fullmatch(text)
+            and not _SENSITIVE_RESPONSE_FIELD.search(path)
+            and text not in out
+        ):
+            out.append(text)
+            if len(out) >= 64:
+                break
+    return sorted(out)
+
+
+def _safe_network_execution_summary(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, Any] = {
+        key: max(0, min(100000, int(value.get(key) or 0)))
+        for key in (
+            "providerRequestCount",
+            "successfulProviderRequestCount",
+            "networkFailureCount",
+        )
+    }
+    for key in ("methods", "stages", "responseKinds"):
+        raw = value.get(key)
+        out[key] = [
+            str(item)[:48].casefold()
+            for item in raw[:16]
+            if str(item).strip()
+        ] if isinstance(raw, list) else []
+    deepest = str(value.get("deepestStage") or "").strip().casefold()
+    if deepest:
+        out["deepestStage"] = deepest[:48]
+    fields = _safe_player_response_fields(value.get("playerResponseFields"))
+    if fields:
+        out["playerResponseFields"] = fields
+    buckets = value.get("statusBuckets")
+    if isinstance(buckets, dict):
+        out["statusBuckets"] = {
+            str(key)[:16]: max(0, min(100000, int(raw or 0)))
+            for key, raw in buckets.items()
+            if isinstance(raw, int) and not isinstance(raw, bool)
+        }
+    return out
+
+
 def _safe_network_execution_delta(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         return {}
@@ -1864,6 +1928,9 @@ def _safe_network_execution_delta(value: Any) -> dict[str, Any]:
             for item in raw[:16]
             if str(item).strip()
         ] if isinstance(raw, list) else []
+    fields = _safe_player_response_fields(value.get("newPlayerResponseFields"))
+    if fields:
+        out["newPlayerResponseFields"] = fields
     buckets = value.get("statusBucketDelta")
     if isinstance(buckets, dict):
         out["statusBucketDelta"] = {
@@ -1900,6 +1967,8 @@ def _provider_negative_memory(payload: Any, provider_id: str) -> list[dict[str, 
     for value in entries:
         if not isinstance(value, dict) or _canon(value.get("providerId")) != wanted:
             continue
+        network_summary = _safe_network_execution_summary(value.get("networkExecutionSummary"))
+        network_delta = _safe_network_execution_delta(value.get("networkExecutionDelta"))
         out.append({
             "failureClass": str(value.get("failureClass") or "")[:120],
             "profile": str(value.get("profile") or "")[:120],
@@ -1919,10 +1988,8 @@ def _provider_negative_memory(payload: Any, provider_id: str) -> list[dict[str, 
                 {"causalExerciseObserved": value.get("causalExerciseObserved") is True}
                 if "causalExerciseObserved" in value else {}
             ),
-            **(
-                {"networkExecutionDelta": _safe_network_execution_delta(value.get("networkExecutionDelta"))}
-                if _safe_network_execution_delta(value.get("networkExecutionDelta")) else {}
-            ),
+            **({"networkExecutionSummary": network_summary} if network_summary else {}),
+            **({"networkExecutionDelta": network_delta} if network_delta else {}),
         })
     return out
 
@@ -1966,6 +2033,15 @@ def _merge_provider_negative_memory(
             if prior_executed and not incoming_executed:
                 combined["lastOutcome"] = current.get("lastOutcome")
                 combined["lastReason"] = current.get("lastReason")
+                for field in (
+                    "causalExerciseObserved",
+                    "networkExecutionSummary",
+                    "networkExecutionDelta",
+                ):
+                    if field in current:
+                        combined[field] = current[field]
+                    else:
+                        combined.pop(field, None)
             merged[key] = combined
     return [merged[key] for key in order]
 

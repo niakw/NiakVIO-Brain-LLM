@@ -175,6 +175,68 @@ class AdvisorMemoryRetentionTests(unittest.TestCase):
         )
         self.assertIn("search_contract_inference_v1", exhausted_advisor_profiles(search_request))
 
+    def test_player_response_schema_survives_memory_and_prevents_false_strong_stall(self):
+        row = {
+            **self.memory_row("c" * 64, profile="search_contract_inference_v1"),
+            "causalExerciseObserved": True,
+            "networkExecutionSummary": {
+                "providerRequestCount": 54,
+                "successfulProviderRequestCount": 54,
+                "networkFailureCount": 0,
+                "methods": ["GET"],
+                "stages": ["player"],
+                "deepestStage": "player",
+                "responseKinds": ["json"],
+                "playerResponseFields": [
+                    "results[].servers[].embed:string",
+                    "https://secret.invalid/private:string",
+                    "results[].token:string",
+                ],
+                "statusBuckets": {"2xx": 54, "3xx": 0, "4xx": 0, "5xx": 0, "network": 0},
+            },
+            "networkExecutionDelta": {
+                "providerRequestDelta": 0,
+                "successfulProviderRequestDelta": 0,
+                "networkFailureDelta": 0,
+                "stageRankDelta": 0,
+                "stageAdvanced": False,
+                "newMethods": [],
+                "newStages": [],
+                "newResponseKinds": [],
+                "newPlayerResponseFields": [
+                    "results[].servers[].embed:string",
+                    "https://secret.invalid/private:string",
+                    "results[].token:string",
+                ],
+                "statusBucketDelta": {"2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0, "network": 0},
+                "parentDeepestStage": "player",
+                "candidateDeepestStage": "player",
+            },
+        }
+        projected = _provider_negative_memory({"entries": [row]}, "demo")
+        self.assertEqual(
+            projected[0]["networkExecutionSummary"]["playerResponseFields"],
+            ["results[].servers[].embed:string"],
+        )
+        self.assertEqual(
+            projected[0]["networkExecutionDelta"]["newPlayerResponseFields"],
+            ["results[].servers[].embed:string"],
+        )
+        self.assertNotIn("secret.invalid", json.dumps(projected[0]))
+        self.assertNotIn("token:string", json.dumps(projected[0]))
+        request = RepairRequest(
+            provider_id="demo",
+            failure_class="variant_coverage_gap",
+            advisor_only=True,
+            provider_context={"advisor_experiment_history": projected},
+        )
+        self.assertNotIn("search_contract_inference_v1", exhausted_advisor_profiles(request))
+        compact = compact_request(request, high_confidence=True, mutation_allowed=False)
+        self.assertIn(
+            "results[].servers[].embed:string",
+            json.dumps(compact["provider_context"]["advisor_experiment_history"]),
+        )
+
     def test_batch_reservation_still_prevents_duplicate_candidate(self):
         row = self.memory_row(self.base_fingerprint, lastOutcome="candidate_reserved")
         del row["executionObserved"]
