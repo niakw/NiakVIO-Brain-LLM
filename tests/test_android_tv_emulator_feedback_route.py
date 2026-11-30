@@ -241,6 +241,77 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
             "reuse_successful_hls_root_across_core_validation",
         )
 
+    def test_nested_hls_master_routes_to_core_without_provider_mutation(self):
+        from niakvio_brain_llm.contracts import RepairRequest
+        ledger = self.ledger()
+        row = ledger["rows"][0]
+        row.update({
+            "tvPromiseControl": "bridge_ok",
+            "nativeHardTimeoutObserved": False,
+            "nativeHardTimeoutMs": 0,
+            "nativeExtractionZeroObserved": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 2,
+            "readerEvidenceComplete": True,
+            "playerStates": ["error"],
+            "playerFailureClasses": ["playback_parser"],
+            "nativeHlsTopologyPatterns": ["multivariant_child_multivariant_2xx"],
+            "url": "https://private.example/master.m3u8?token=SECRET",
+        })
+        observations = _provider_android_tv_emulator_observations(
+            ledger, "french-manga",
+            current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )
+        self.assertEqual(len(observations), 1)
+        observed = observations[0]
+        self.assertEqual(observed["playerFailureClasses"], ["playback_parser"])
+        self.assertEqual(
+            observed["nativeHlsTopologyPatterns"],
+            ["multivariant_child_multivariant_2xx"],
+        )
+        self.assertNotIn("private.example", json.dumps(observed))
+        self.assertNotIn("SECRET", json.dumps(observed))
+        req = RepairRequest(
+            provider_id="french-manga", status="CANDIDATE OK",
+            failure_class="candidate_replay_gap", advisor_only=True,
+            observations=[{"source": "official-android-tv-emulator", "value": observed}],
+        )
+        decision = route_request(req)
+        self.assertEqual(decision.mode, "deterministic_advisor")
+        self.assertEqual(decision.target_layer, "core")
+        self.assertEqual(decision.strategy, "unwrap_nested_hls_master_before_native_player")
+        self.assertEqual(decision.allowed_mutations, [])
+        self.assertFalse(decision.requires_llm)
+
+        def factory(root, provider):
+            self.assertEqual(provider, "french-manga")
+            return RepairRequest(
+                provider_id=provider, status="CANDIDATE OK",
+                failure_class="candidate_replay_gap", advisor_only=True,
+                observations=[{"source": "official-android-tv-emulator", "value": observed}],
+            )
+        with (
+            patch.object(script, "native_blocking_origin_priority_experiment", return_value={}),
+            patch.object(script, "native_hls_root_receipt_experiment", return_value={}),
+            patch.object(script, "native_hls_receipt_dedupe_experiment", return_value={}),
+        ):
+            routed = script.build(
+                ledger, self.sha, self.native_run_id,
+                checkout="unused", request_builder=factory, router=route_request,
+            )
+        self.assertEqual(routed["routeCount"], 1)
+        self.assertEqual(
+            routed["routes"][0]["diagnosticSignature"],
+            "anime:hls_nested_multivariant",
+        )
+        self.assertEqual(
+            routed["routes"][0]["strategy"],
+            "unwrap_nested_hls_master_before_native_player",
+        )
+        self.assertFalse(routed["providerMutationAuthority"])
+        self.assertFalse(routed["publicationAuthority"])
+
     def test_real_native_terminal_403_keeps_transport_not_provider_mutation(self):
         from niakvio_brain_llm.contracts import RepairRequest
         x = self.ledger()

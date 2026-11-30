@@ -58,6 +58,8 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
         self.assertEqual(row["quickJsReturned"], 0)
         self.assertEqual(row["quickJsErrors"], ["reference_error"])
         self.assertEqual(row["playerStates"], ["error"])
+        self.assertEqual(row["playerFailureClasses"], [])
+        self.assertEqual(row["nativeHlsTopologyPatterns"], [])
         self.assertTrue(row["appSelected"])
         self.assertFalse(row["readerEvidenceComplete"])
         self.assertTrue(row["historicalOnly"])
@@ -78,6 +80,25 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
         self.assertFalse(observation["proofAuthority"])
         self.assertFalse(observation["providerMutationAuthority"])
         self.assertFalse(observation["nativePlaybackAuthority"])
+
+    def test_nested_hls_topology_is_enum_only_and_non_authoritative(self):
+        data = self.report()
+        row = data["rows"][0]
+        row["nativeExtractionPositiveObserved"] = True
+        row["nativeExtractionReturnedCount"] = 2
+        row["playerFailureClasses"] = ["playback_parser", "SECRET"]
+        row["nativeHlsTopologyPatterns"] = [
+            "multivariant_child_multivariant_2xx",
+            "https://secret.invalid/master.m3u8",
+        ]
+        actual = self.get(data)[0]
+        self.assertEqual(actual["playerFailureClasses"], ["playback_parser"])
+        self.assertEqual(actual["nativeHlsTopologyPatterns"], ["multivariant_child_multivariant_2xx"])
+        for flag in ("proofAuthority", "publicationAuthority",
+                     "nativePlaybackAuthority", "providerMutationAuthority"):
+            self.assertFalse(actual[flag])
+        self.assertNotIn("secret.invalid", repr(actual))
+        self.assertNotIn("SECRET", repr(actual))
 
     def test_hls_near_budget_causal_flag_does_not_gain_repair_authority(self):
         data = self.report()

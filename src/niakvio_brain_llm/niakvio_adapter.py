@@ -946,6 +946,19 @@ def _provider_android_tv_emulator_observations(
                 if x in {"script_html_2xx", "script_http_missing"}
             ],
             "playerVideoFormatUnverified": row.get("playerVideoFormatUnverified") is True,
+            "playerFailureClasses": [
+                x for x in (row.get("playerFailureClasses") or [])[:8]
+                if x in {
+                    "healthy", "playback_decoder", "playback_http_access",
+                    "playback_player_error", "playback_parser", "terminal_media_gap",
+                }
+            ],
+            # Enum-only topology from an independent official-TV HLS probe.
+            # It carries neither endpoint nor manifest bytes and grants no authority.
+            "nativeHlsTopologyPatterns": [
+                x for x in (row.get("nativeHlsTopologyPatterns") or [])[:4]
+                if x in {"multivariant_child_multivariant_2xx"}
+            ],
             # Independent network check is NOT the official player network's
             # HTTP status; this permits causal header/WAF investigation only.
             "independentTerminalHttpStatuses": sorted({

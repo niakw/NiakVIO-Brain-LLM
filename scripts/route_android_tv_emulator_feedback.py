@@ -30,7 +30,7 @@ _MAX_DIAGNOSTIC_REPRESENTATIVES = 12
 # These are evidence-shape groups, NOT proven compatible causal families.
 _DIAGNOSTIC_PRIORITY = (
     "script_html_2xx", "script_http_missing",
-    "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
+    "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
     "player_video_unverified", "player_error",
     "native_hard_timeout", "promise_delivery_gap",
     "extraction_zero", "app_not_selected", "other",
@@ -54,6 +54,10 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
         shape = "hls_root_2xx_then_403"
     elif row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True:
         shape = "hls_playlist_2xx_zero"
+    elif "multivariant_child_multivariant_2xx" in (
+        row.get("nativeHlsTopologyPatterns") or []
+    ):
+        shape = "hls_nested_multivariant"
     elif row.get("playerVideoFormatUnverified") is True:
         shape = "player_video_unverified"
     elif isinstance(row.get("playerFailureClasses"), list) and any(

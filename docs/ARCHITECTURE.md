@@ -934,3 +934,7 @@ provider behavior. Credentials are not exposed to the model, reports or
 artifacts. This is **not** a new paid LLM endpoint: pinned local Qwen remains
 the generator and the same exact-source canonical Deep and identity proof is
 still required to accept a candidate.
+
+## Nested HLS master topology stays Core-owned
+
+Official Android TV evidence may show positive provider extraction while an independent bounded HLS probe observes an HTTP-2xx multivariant root whose selected child is itself multivariant, and the production player reports malformed-manifest parsing. NiakVIO-Brain-LLM accepts only the enum `multivariant_child_multivariant_2xx` from the exact-byte official-TV ledger; no URL, manifest body, header, token or host is imported. This routes to the Core strategy `unwrap_nested_hls_master_before_native_player` with no provider mutation or publication authority. A future executable candidate must preserve the inner adaptive master and request context, then prove decoded video, long-form duration, correct episode identity and expected audio/subtitle topology in official NuvioTV before family propagation.

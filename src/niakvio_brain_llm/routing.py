@@ -523,6 +523,38 @@ def route_request(
             ],
         )
 
+    # Official TV can return valid HLS candidates while Media3 rejects an
+    # outer multivariant playlist whose selected child is itself multivariant.
+    # The independent probe exposes only this enum topology; no URL/body survives.
+    # This is a Core media-normalization problem, never provider mutation proof.
+    if (
+        official_tv.get("appSelected") is True
+        and official_tv.get("readerEvidenceComplete") is True
+        and official_tv.get("nativeExtractionPositiveObserved") is True
+        and type(official_tv.get("nativeExtractionReturnedCount")) is int
+        and official_tv["nativeExtractionReturnedCount"] > 0
+        and "multivariant_child_multivariant_2xx" in (
+            official_tv.get("nativeHlsTopologyPatterns") or []
+        )
+        and "playback_parser" in (official_tv.get("playerFailureClasses") or [])
+    ):
+        return RoutingDecision(
+            mode="deterministic_advisor",
+            reason="official Android TV returned media and independently observed an HTTP-2xx HLS multivariant child beneath an outer multivariant root while the production player reported malformed-manifest parsing",
+            target_layer="core",
+            strategy="unwrap_nested_hls_master_before_native_player",
+            prior_confidence=0.98,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "compile a bounded shared Core/ProviderBase candidate that unwraps only a structurally valid outer-master to inner-master handoff",
+                "preserve stream headers and referer/origin context while never persisting signed manifest bodies or URLs",
+                "keep the inner multivariant master for Media3 so adaptive quality and audio/subtitle groups remain selectable; do not force a leaf rendition",
+                "replay exact current bytes in official NuvioTV and require decoded video, long-form duration, correct episode identity and expected audio tracks",
+                "validate one causally compatible sibling before family propagation; publication remains forbidden until current-byte non-regression passes",
+            ],
+        )
+
     # The native app DID return media, so do not repair search/extraction again.
     # An independent HLS 403 with no observable video format requires causal
     # investigation of headers, CDN/network and player decode; neither the
