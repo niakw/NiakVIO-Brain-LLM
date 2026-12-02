@@ -121,12 +121,21 @@ def _user_client_visibility_differential(request: RepairRequest) -> bool:
 
 
 def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
-    """Same-current-provider-JS native observation, historical-only, no authority."""
+    """Select the strongest exact-byte historical TV diagnostic, never its first arbitrary row.
+
+    An earlier fixture with no QuickJS result masked a later same-bundle
+    executed fetch error, causing Brain to repeat provider JS repairs. Give
+    independently proven media/identity or named source-shape evidence higher
+    precedence than *unattributed* global runtime fetch errors; no observation
+    gains mutation, playback or publication authority.
+    """
+    best: dict[str, Any] = {}
+    best_rank = (-1, -1, -1, -1)
     for observation in request.observations or []:
         if not isinstance(observation, dict) or _canon(observation.get("source")) != "official-android-tv-emulator":
             continue
         row = observation.get("value")
-        if (
+        if not (
             isinstance(row, dict)
             and row.get("source") == "official-android-tv-emulator"
             and row.get("client") == "tv"
@@ -136,8 +145,33 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
                 "nativePlaybackAuthority", "providerMutationAuthority",
             ))
         ):
-            return row
-    return {}
+            continue
+        phases = row.get("quickJsPhases") or []
+        runtime_phases = row.get("nativeRuntimeUnattributedPhases") or []
+        source_specific = (
+            row.get("sameMediaRootSuccessThenForbidden") is True
+            or row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True
+            or bool(row.get("nativeSourceScriptShapePatterns"))
+            or bool(row.get("nativeHlsTopologyPatterns"))
+            or (row.get("nativeExtractionPositiveObserved") is True
+                and bool(row.get("playerFailureClasses")))
+        )
+        unresolved_fetch = (
+            row.get("appSelected") is True
+            and row.get("nativeExtractionZeroObserved") is True
+            and "call" in phases and "result" in phases
+            and any(p in {"fetch_error", "async_fetch_error", "response_decode_error"}
+                    for p in runtime_phases)
+        )
+        rank = (
+            int(source_specific),
+            int(unresolved_fetch),
+            int("call" in phases and "result" in phases),
+            int(row.get("nativeExtractionZeroObserved") is True),
+        )
+        if rank > best_rank:
+            best, best_rank = row, rank
+    return best
 
 
 def route_request(

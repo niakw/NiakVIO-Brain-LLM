@@ -245,6 +245,61 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
         )
         self.assertEqual(script._diagnostic_signature(row), "anime:extraction_zero")
 
+    def test_later_source_pinned_fetch_error_wins_over_first_bare_native_zero(self):
+        from niakvio_brain_llm.contracts import RepairRequest
+        ledger = self.ledger()
+        row = ledger["rows"][0]
+        row.update({
+            "nativeExtractionZeroObserved": True,
+            "nativeHardTimeoutObserved": False,
+            "tvPromiseControl": "bridge_ok",
+            "quickJsPhases": ["call", "result"],
+            "readerEvidenceComplete": True,
+            "nativeRuntimeUnattributedPhases": ["fetch_error"],
+            "nativeRuntimeUnattributedCategories": ["unclassified_runtime_error"],
+        })
+        strong = _provider_android_tv_emulator_observations(
+            ledger, "french-manga",
+            current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )[0]
+        bare = dict(strong)
+        bare.update({
+            "fixture": "other-anime-2015-s01e01",
+            "quickJsPhases": [],
+            "nativeRuntimeUnattributedPhases": [],
+            "nativeRuntimeUnattributedCategories": [],
+        })
+        request = RepairRequest(
+            provider_id="french-manga", status="REGRESSION PROVIDER",
+            failure_class="route_proven_gap", advisor_only=True,
+            observations=[
+                {"source": "official-android-tv-emulator", "value": bare},
+                {"source": "official-android-tv-emulator", "value": strong},
+            ],
+        )
+        decision = route_request(request)
+        self.assertEqual(decision.target_layer, "client")
+        self.assertEqual(
+            decision.strategy, "discriminate_official_tv_fetch_transport_without_provider_mutation",
+        )
+        self.assertEqual(decision.allowed_mutations, [])
+        # Stronger independent same-HLS-root receipt takes precedence when
+        # truly observed. It does NOT prove playback or provider ownership.
+        bare.update({
+            "sameMediaRootSuccessThenForbidden": True,
+            "quickJsPhases": ["call", "result"],
+            "tvPromiseControl": "bridge_ok",
+        })
+        request.observations = [
+            {"source": "official-android-tv-emulator", "value": bare},
+            {"source": "official-android-tv-emulator", "value": strong},
+        ]
+        self.assertEqual(
+            route_request(request).strategy,
+            "reuse_successful_hls_root_across_core_validation",
+        )
+
     def test_same_hls_root_success_then_403_routes_to_core_not_provider(self):
         from niakvio_brain_llm.contracts import RepairRequest
         ledger = self.ledger()
