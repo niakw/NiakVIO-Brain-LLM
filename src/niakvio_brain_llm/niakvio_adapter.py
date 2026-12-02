@@ -905,6 +905,31 @@ def _provider_android_tv_emulator_observations(
                 if row.get("nativeHardTimeoutObserved") is True
                 and type(row.get("nativeHardTimeoutMs")) is int else 0,
             "nativeExtractionZeroObserved": row.get("nativeExtractionZeroObserved") is True,
+            # A global official PluginRuntime exception is unattributed even
+            # when the app-selected provider returned zero. These fixed enums
+            # only change the diagnostic strategy; never provider authority.
+            "nativeRuntimeUnattributedPhases": [
+                x for x in (row.get("nativeRuntimeUnattributedPhases") or [])[:8]
+                if isinstance(x, str) and x in {
+                    "async_fetch_error", "fetch_error", "execution_error",
+                    "result_parse_error", "response_decode_error", "fetch_status",
+                    "compile_error",
+                }
+            ],
+            "nativeRuntimeUnattributedCategories": [
+                x for x in (row.get("nativeRuntimeUnattributedCategories") or [])[:8]
+                if isinstance(x, str) and x in {
+                    "none", "tls_error", "dns_error", "timeout",
+                    "connection_error", "http_error", "runtime_error",
+                    "unclassified_runtime_error",
+                }
+            ],
+            "nativeRuntimeUnattributedHttpClasses": [
+                x for x in (row.get("nativeRuntimeUnattributedHttpClasses") or [])[:8]
+                if isinstance(x, str) and x in {
+                    "unknown", "1xx", "2xx", "3xx", "4xx", "5xx",
+                }
+            ],
             "nativeExtractionPositiveObserved": row.get("nativeExtractionPositiveObserved") is True,
             "nativeExtractionReturnedCount": min(10000, max(0, row.get("nativeExtractionReturnedCount")))
                 if type(row.get("nativeExtractionReturnedCount")) is int else 0,

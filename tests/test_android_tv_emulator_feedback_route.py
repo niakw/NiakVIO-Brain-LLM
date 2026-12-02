@@ -195,6 +195,56 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
             active_manifest_scopes=["manifest.json"],
         ), [])
 
+    def test_attributed_native_zero_plus_unattributed_fetch_error_routes_client_before_provider(self):
+        from niakvio_brain_llm.contracts import RepairRequest
+        ledger = self.ledger()
+        row = ledger["rows"][0]
+        row.update({
+            "tvPromiseControl": "bridge_ok",
+            "nativeHardTimeoutObserved": False,
+            "nativeHardTimeoutMs": 0,
+            "readerEvidenceComplete": True,
+            "quickJsPhases": ["call", "result"],
+            "nativeExtractionZeroObserved": True,
+            "nativeRuntimeUnattributedPhases": ["fetch_error"],
+            "nativeRuntimeUnattributedCategories": ["unclassified_runtime_error"],
+            "nativeRuntimeUnattributedHttpClasses": ["unknown"],
+        })
+        observations = _provider_android_tv_emulator_observations(
+            ledger, "french-manga",
+            current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )
+        self.assertEqual(len(observations), 1)
+        self.assertEqual(observations[0]["nativeRuntimeUnattributedPhases"], ["fetch_error"])
+        request = RepairRequest(
+            provider_id="french-manga", status="PROVIDER JS BROKEN",
+            failure_class="media_extraction_gap", advisor_only=True,
+            observations=[{"source": "official-android-tv-emulator", "value": observations[0]}],
+        )
+        decision = route_request(request)
+        self.assertEqual(decision.mode, "llm_diagnose")
+        self.assertEqual(decision.target_layer, "client")
+        self.assertEqual(decision.strategy,
+                         "discriminate_official_tv_fetch_transport_without_provider_mutation")
+        self.assertEqual(decision.allowed_mutations, [])
+        self.assertTrue(decision.requires_llm)
+        self.assertFalse(observations[0]["providerMutationAuthority"])
+        self.assertEqual(script._diagnostic_signature(row), "anime:native_runtime_unattributed")
+        # No observed runtime failure: the transport decision is not inferred from a zero alone.
+        row["nativeRuntimeUnattributedPhases"] = []
+        observations = _provider_android_tv_emulator_observations(
+            ledger, "french-manga",
+            current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )
+        request.observations = [{"source": "official-android-tv-emulator", "value": observations[0]}]
+        self.assertNotEqual(
+            route_request(request).strategy,
+            "discriminate_official_tv_fetch_transport_without_provider_mutation",
+        )
+        self.assertEqual(script._diagnostic_signature(row), "anime:extraction_zero")
+
     def test_same_hls_root_success_then_403_routes_to_core_not_provider(self):
         from niakvio_brain_llm.contracts import RepairRequest
         ledger = self.ledger()

@@ -582,6 +582,40 @@ def route_request(
             ],
         )
 
+    # Real official Android TV QuickJS zero and an independently classified
+    # global PluginRuntime fetch failure means transport ownership is unresolved.
+    # This is NOT a provider-owned exception. Preserve that ambiguity instead
+    # of repeating zero-yield provider JS mutations. Browser/JVM reachability
+    # of a homepage is insufficient to identify the failed media request.
+    native_runtime_phases = official_tv.get("nativeRuntimeUnattributedPhases") or []
+    native_quickjs_phases = official_tv.get("quickJsPhases") or []
+    if (
+        official_tv.get("appSelected") is True
+        and official_tv.get("nativeExtractionZeroObserved") is True
+        and "call" in native_quickjs_phases
+        and "result" in native_quickjs_phases
+        and any(phase in {
+            "fetch_error", "async_fetch_error", "response_decode_error",
+        } for phase in native_runtime_phases)
+    ):
+        return RoutingDecision(
+            mode="llm_diagnose",
+            reason="source-pinned official Android TV observed an executed empty getStreams together with an unattributed PluginRuntime fetch failure; transport/client/network/provider ownership remains unproven",
+            target_layer="client",
+            strategy="discriminate_official_tv_fetch_transport_without_provider_mutation",
+            prior_confidence=0.93,
+            requires_llm=True,
+            allowed_mutations=[],
+            next_actions=[
+                "retain the executed source-pinned native zero and its non-authorizing runtime error class",
+                "compare the same exact provider-owned endpoint, headers, DNS/TLS and timing under Node, NuvioTV OkHttp and independent JVM OkHttp",
+                "distinguish the upstream WAF from native client transport and test harness egress; homepage 200 is not episode media proof",
+                "do not mutate provider JS until an independently corroborated provider-local cause is observed",
+                "change Core/client/transport Bloc only after the causal owner is proven and run one same-work native replay",
+                "require correct episode identity, HLS child/segment and decoded video/audio before granting FULL OK",
+            ],
+        )
+
     # An official native QuickJS call without a completed result, explicit
     # extraction count or classified timeout cannot be treated as a provider
     # candidate failure. The app test need not have a separate human Desktop

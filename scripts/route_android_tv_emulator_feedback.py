@@ -33,7 +33,7 @@ _DIAGNOSTIC_PRIORITY = (
     "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
     "player_video_unverified", "player_error",
     "native_hard_timeout", "promise_delivery_gap",
-    "extraction_zero", "app_not_selected", "other",
+    "native_runtime_unattributed", "extraction_zero", "app_not_selected", "other",
 )
 
 
@@ -70,6 +70,15 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
         shape = "native_hard_timeout"
     elif row.get("tvPromiseControl") == "promise_delivery_gap":
         shape = "promise_delivery_gap"
+    elif (
+        row.get("appSelected") is True
+        and row.get("nativeExtractionZeroObserved") is True
+        and "call" in (row.get("quickJsPhases") or [])
+        and "result" in (row.get("quickJsPhases") or [])
+        and any(p in {"fetch_error", "async_fetch_error", "response_decode_error"}
+                for p in (row.get("nativeRuntimeUnattributedPhases") or []))
+    ):
+        shape = "native_runtime_unattributed"
     elif row.get("nativeExtractionZeroObserved") is True:
         shape = "extraction_zero"
     else:

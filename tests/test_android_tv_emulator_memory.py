@@ -118,6 +118,34 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
         row["providerArtifactSha256"] = "c" * 64
         self.assertEqual(self.get(data), [])
 
+    def test_unattributed_native_runtime_transport_is_enum_only_and_cannot_authorize_provider_mutation(self):
+        data = self.report()
+        row = data["rows"][0]
+        row.update({
+            "nativeExtractionZeroObserved": True,
+            "nativeRuntimeUnattributedPhases": [
+                "fetch_error", "fetch_status", "https://private.example/?token=SECRET",
+            ],
+            "nativeRuntimeUnattributedCategories": [
+                "dns_error", "unclassified_runtime_error", "private.example",
+            ],
+            "nativeRuntimeUnattributedHttpClasses": [
+                "unknown", "4xx", "SECRET",
+            ],
+        })
+        result = self.get(data)[0]
+        self.assertEqual(result["nativeRuntimeUnattributedPhases"], ["fetch_error", "fetch_status"])
+        self.assertEqual(result["nativeRuntimeUnattributedCategories"], ["dns_error", "unclassified_runtime_error"])
+        self.assertEqual(result["nativeRuntimeUnattributedHttpClasses"], ["unknown", "4xx"])
+        self.assertTrue(result["historicalOnly"])
+        self.assertFalse(result["providerMutationAuthority"])
+        self.assertFalse(result["proofAuthority"])
+        self.assertNotIn("SECRET", repr(result))
+        self.assertNotIn("private.example", repr(result))
+        # Invalid provider digest cannot import an otherwise plausible network diagnosis.
+        row["providerArtifactSha256"] = "c" * 64
+        self.assertEqual(self.get(data), [])
+
     def test_client_ref_is_historical_and_fail_closed(self):
         actual = self.get()[0]
         self.assertEqual(actual["officialClientSha"], "c"*40)
