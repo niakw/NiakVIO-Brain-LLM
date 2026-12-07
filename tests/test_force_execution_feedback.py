@@ -59,6 +59,53 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         self.assertLessEqual(len(units), 4)
 
 
+    def test_compact_force_prompt_keeps_recent_reserved_hypotheses(self):
+        # Portfolio reservations are *not* executed failures. Their sanitized
+        # fingerprints and causal mechanism labels must remain visible even
+        # when source windows and runtime evidence force compacting.
+        reserved = [{
+            "mutationFingerprint": f"{number:064x}",
+            "lastMutationSummary": [{
+                "scope": "provider_bloc", "operation": "replace",
+                "family": f"test-family-{number}", "path": "synthetic/demo.js",
+            }],
+        } for number in range(1, 5)]
+        observations = [{
+            "stage": "force_portfolio", "source": "brain-force-portfolio-reservation",
+            "value": reserved,
+        }]
+        compact = None
+        for functions in (12, 48, 96, 192):
+            source = "".join(
+                f"function synthetic{index}(value){{return value + {index};}}\\n"
+                for index in range(functions)
+            )
+            request = RepairRequest(
+                provider_id="demo", failure_class="chain_terminal_gap",
+                observations=observations, allowed_mutations=["provider_bloc"],
+                provider_context={
+                    "preferredRuntimeMutationSource": source,
+                    "runtime_template_prior": {"reuseBeforeNovelBloc": True},
+                },
+            )
+            candidate = build_force_prompt_payload(request)
+            saved = candidate["force_portfolio_reservations"]
+            if saved and "mutationFingerprintPrefix" in saved[0]:
+                compact = saved
+                break
+        self.assertIsNotNone(compact, "fixture did not exercise compact prompt")
+        self.assertEqual(len(compact), 4, compact)
+        self.assertEqual(
+            [x["mutationFingerprintPrefix"] for x in compact],
+            [f"{number:064x}"[:16] for number in range(1, 5)],
+        )
+        self.assertEqual(
+            [x["reservedMechanisms"][0]["family"] for x in compact],
+            [f"test-family-{number}" for number in range(1, 5)],
+        )
+        self.assertTrue(all(x["reservation_not_execution"] is True for x in compact))
+        self.assertTrue(all("mutationFingerprint" not in x for x in compact))
+
     def test_decoded_repair_failure_rotates_only_without_real_fanout_progress(self):
         source = 'function classBlocks(html,cls){return String(html||"").slice(0,1);}'
         metric = {
