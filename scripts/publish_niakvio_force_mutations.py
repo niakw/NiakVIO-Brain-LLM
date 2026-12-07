@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from niakvio_brain_llm.mutation_guard import validate_mutations
+from niakvio_brain_llm.mutation_guard import validate_mutations, reject_introduced_identity_split_join
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.provider_context import published_provider_row
 from niakvio_brain_llm.repair_family import repair_family_descriptor
@@ -94,8 +94,14 @@ def validate_current_provider_bloc_anchors(
         source = source[begin:first_core if first_core >= 0 else end]
     for mutation in blocs:
         find = mutation.get("find")
-        if not isinstance(find, str) or not find or source.count(find) != 1:
+        replace = mutation.get("replace")
+        if (not isinstance(find, str) or not find
+                or not isinstance(replace, str) or not replace
+                or source.count(find) != 1):
             raise ValueError(f"{provider}: provider_bloc find is absent or non-unique in current provider-owned bytes")
+        evolved = source.replace(find, replace, 1)
+        reject_introduced_identity_split_join(provider, source, evolved)
+        source = evolved
     return True
 
 
@@ -252,15 +258,19 @@ def sanitize(
             for value in (request.provider_context or {}).get("registered_patch_scripts") or []
             if str(value).strip()
         }
-        validate_mutations(
-            provider,
-            mutations,
-            allowed_patch_paths=registered,
-        )
         try:
+            validate_mutations(
+                provider,
+                mutations,
+                allowed_patch_paths=registered,
+            )
             validate_current_provider_bloc_anchors(niakvio_root, provider, mutations)
         except ValueError:
-            print(f"FIELD_BRAIN_FORCE_CURRENT_ANCHOR_REJECTED provider={provider}",
+            # One invalid or noncausal model hypothesis cannot suppress the
+            # other hypotheses in this provider's independent portfolio.
+            # No executed-negative receipt or publication authority is created.
+            print(f"FIELD_BRAIN_FORCE_MUTATION_REJECTED provider={provider} "
+                  "reason=invalid-or-semantic-noop executed=false",
                   file=sys.stderr, flush=True)
             continue
 

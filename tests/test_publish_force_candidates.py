@@ -273,6 +273,43 @@ class ForceCandidatePublicationTests(unittest.TestCase):
             self.assertEqual(actual["providerCount"], 1, actual)
             self.assertEqual(len(actual["rows"]), 1, actual)
 
+
+    def test_noncausal_force_candidate_does_not_veto_other_portfolio_rows(self):
+        from unittest.mock import patch
+        source = (
+            '/* BEGIN NIAKVIO_PROVIDER */\n'
+            'function extract(s){return s.split("\\\\/").join("/").replace(/x/g,"");}\n'
+            '/* END NIAKVIO_PROVIDER */\n'
+        )
+        invalid = self.row("unused")
+        invalid["proposal"]["mutations"] = [{
+            "scope": "provider_bloc", "operation": "upsert",
+            "family": "catalogue_html_embed",
+            "find": r'\\/").join("/").replace(',
+            "replace": r'/").join("/").replace(',
+        }]
+        valid = self.row("still-eligible")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "providers").mkdir()
+            (root / "providers/demo.js").write_text(source, encoding="utf-8")
+            with patch.object(mod, "_provider_runtime_surface",
+                              return_value=("providers/demo.js", "0" * 64)):
+                with patch.object(mod, "validate_mutations", self.old_validate):
+                    # Publisher rejects the exact bad substring after inspecting
+                    # the complete owned JS, while the independent data candidate
+                    # is retained without claiming decoded-media proof.
+                    out = mod.sanitize(
+                        [invalid, valid], niakvio_root=root,
+                        niakvio_sha="a" * 40, brain_llm_sha="b" * 40,
+                    )
+        self.assertEqual(out["providerCount"], 1, out)
+        self.assertEqual(len(out["rows"]), 1, out)
+        self.assertEqual(out["rows"][0]["mutations"],
+                         valid["proposal"]["mutations"])
+        self.assertFalse(out["publicationAuthority"])
+        self.assertFalse(out["proofAuthority"])
+
     def test_multiple_concrete_candidates_publish_as_ordered_portfolio(self):
         first = self.row("candidate-a")
         first["hypothesis_index"] = 1

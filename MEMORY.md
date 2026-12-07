@@ -1,3 +1,10 @@
+## 2026-12-07 — Brain-LLM source-side causal Force mutation filter
+
+- Current NiakVIO [FORCE 47895201663](https://github.com/niakw/NiakVIO/actions/runs/47895201663) showed one Qwen Corsflix exact regex-class reordering `[:=]→[=:]` and two Moiflix escaped-slash-decoder edits that turn meaningful `split("\\\\/").join("/")` into ineffective `split("/").join("/")`. NiakVIO now rejects these after generation, but these should not be emitted as source-pinned executable Brain candidates at all.
+- Brain `mutation_guard` now refuses conservative regex literal-class reorder semantic no-ops before publication. Source-pinned FORCE publisher additionally computes the exact one-occurrence provider-owned source after mutation and rejects newly introduced simple identical-separator `split(...).join(...)` identities, including model snippets ending before the `split` call.
+- Invalid/noncausal candidates are skipped **per hypothesis**; siblings remain eligible. Skip creates no executed child failure, no negative memory and no playback/publication authority. Representative tests cover both exact failure signatures and a good candidate surviving the rejected Moiflix-style proposal.
+- This is Brain-side candidate quality, not validated native playback or a functional provider repair. NiakVIO pin must only be promoted after complete exact-commit Brain CI/SEC and compatible source-pinned replay.
+
 ## 2026-12-07 — Bounded native historical evidence must preserve distinct causal signatures
 
 - NiakVIO [native transport integration 47883258003](https://github.com/niakw/NiakVIO/actions/runs/47883258003) was red on exact Brain `3ea972c5`: observed official-TV `purstream` archive and active provider share the exact SHA-256 `2b3d715865b7f620a51db69d9f7170d9f1602f0a0a43eff7096e8f4a1a6380fe`, but Brain's adapter took the first 4 rows (one connection error plus 3 no-signal fixtures), dropping source-pinned `unclassified_runtime_error`/`fetch_error` present in later same-version fixtures. The failure was a **selection loss**, not proof of provider defect or a need to change DNS.
