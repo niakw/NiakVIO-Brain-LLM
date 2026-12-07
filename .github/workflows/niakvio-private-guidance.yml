@@ -84,6 +84,46 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # The invocation/trigger checkout may contain newer, *unqualified*
+      # Brain files. Preserve only event-scoped target selection before switching
+      # the Brain source to the exact SHA validated by NiakVIO.
+      - name: Enforce exact validated Brain SHA from NiakVIO source
+        shell: bash
+        env:
+          REQUESTED_BRAIN_SHA: ${{ inputs.brain_sha || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ -f brain/.github/triggers/niakvio-guidance.json ]; then
+            cp brain/.github/triggers/niakvio-guidance.json "$RUNNER_TEMP/niakvio-guidance-event.json"
+          fi
+          pinned="$(python - <<'PY'
+          import json,re
+          from pathlib import Path
+          value=json.loads(Path("niakvio/automation/brain-pinned-source.json").read_text(encoding="utf-8"))
+          pinned=str(value.get("sha") or "").strip().lower()
+          if (
+              value.get("repository") != "niakw/NiakVIO-Brain-LLM"
+              or not re.fullmatch(r"[a-f0-9]{40}",pinned)
+              or value.get("brainCiConclusion") != "success"
+              or value.get("brainSecurityConclusion") != "success"
+              or value.get("publicationAuthority") is not False
+              or value.get("proofAuthority") is not False
+          ):
+              raise SystemExit("source NiakVIO has no validated Brain code pin")
+          print(pinned)
+          PY
+          )"
+          if [ -n "$REQUESTED_BRAIN_SHA" ] && [ "$REQUESTED_BRAIN_SHA" != "$pinned" ]; then
+            echo "FIELD_NIAKVIO_GUIDANCE_BRAIN_PIN_MISMATCH requested=$REQUESTED_BRAIN_SHA source_pin=$pinned" >&2
+            exit 3
+          fi
+          if ! git -C brain cat-file -e "${pinned}^{commit}" 2>/dev/null; then
+            git -C brain fetch --quiet origin "$pinned"
+          fi
+          git -C brain checkout --detach "$pinned"
+          test "$(git -C brain rev-parse HEAD)" = "$pinned"
+          echo "FIELD_NIAKVIO_GUIDANCE_VALIDATED_BRAIN_PIN sha=$pinned source_sha=${{ steps.source.outputs.sha }} publication_authority=false"
+
       - name: Resolve exact requested Repair cohort
         id: cohort
         shell: bash
@@ -118,7 +158,7 @@ jobs:
           )
           PY
           PYTHONPATH=brain/src python - "$RUNNER_TEMP/niakvio-guidance-targets.txt" "$INPUT_TARGETS" "niakvio-runtime-variant-coverage.json" "niakvio-dynamic-variant-coverage.json" <<'PY'
-          import json,sys
+          import json,sys,os
           from pathlib import Path
           from niakvio_brain_llm.provider_context import published_provider_ids
 
@@ -136,7 +176,10 @@ jobs:
               for value in dynamic.get("highRiskProviders") or []
               if str(value or "").strip()
           }
-          trigger=Path("brain/.github/triggers/niakvio-guidance.json")
+          # Event targets come from the triggering commit, not the older
+          # verified Brain code checkout; otherwise a model-pin correction
+          # can silently revert the requested source-pinned repair cohort.
+          trigger=Path(os.environ["RUNNER_TEMP"])/"niakvio-guidance-event.json"
           trigger_values=[]
           if not raw and trigger.is_file():
               data=json.loads(trigger.read_text(encoding="utf-8"))
