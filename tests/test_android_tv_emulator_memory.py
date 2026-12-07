@@ -47,6 +47,49 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
             active_manifest_scopes=["manifest.json"] if scopes is None else scopes,
         )
 
+    def test_source_pinned_fixture_fanout_preserves_distinct_fetch_failure(self):
+        data = self.report()
+        base = data["rows"][0]
+        data["rows"] = []
+        for index in range(7):
+            row = {
+                **base,
+                "fixture": f"synthetic-fixture-{index}",
+                "nativeRunId": str(46806425064 if index == 0 else 46796598068),
+                "quickJsPhases": ["call", "result"] if index in {0, 5} else [],
+                "nativeRuntimeUnattributedPhases": (
+                    ["fetch_error"] if index in {0, 5} else []
+                ),
+                "nativeRuntimeUnattributedCategories": (
+                    ["connection_error"] if index == 0 else
+                    ["unclassified_runtime_error"] if index == 5 else []
+                ),
+            }
+            data["rows"].append(row)
+        projected = self.get(data)
+        self.assertEqual(len(projected), 4, projected)
+        self.assertEqual(projected[0]["nativeRuntimeUnattributedCategories"],
+                         ["connection_error"])
+        self.assertTrue(any(
+            r["nativeRuntimeUnattributedCategories"] ==
+            ["unclassified_runtime_error"] and "fetch_error" in
+            r["nativeRuntimeUnattributedPhases"]
+            for r in projected
+        ), projected)
+        self.assertEqual(
+            len({r["fixture"] for r in projected}), 4, projected,
+        )
+        self.assertTrue(all(r["historicalOnly"] is True for r in projected))
+        self.assertTrue(all(r["proofAuthority"] is False for r in projected))
+        self.assertTrue(all(r["providerMutationAuthority"] is False for r in projected))
+        # The exact-byte condition is not weakened by causal sampling.
+        data["rows"][5]["providerArtifactSha256"] = "f"*64
+        projected = self.get(data)
+        self.assertFalse(any(
+            r["nativeRuntimeUnattributedCategories"] ==
+            ["unclassified_runtime_error"] for r in projected
+        ), projected)
+
     def test_consumes_non_authoritative_exact_js_telemetry(self):
         rows = self.get()
         self.assertEqual(len(rows), 1)
