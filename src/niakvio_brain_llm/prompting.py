@@ -2325,6 +2325,34 @@ def _bounded_force_document_hints(
     return result[:2]
 
 
+def compact_force_portfolio_reservations(
+    reservations: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Retain four bounded same-run hypotheses without confusing them with executions.
+
+    The verifier knows *all* reserved mutation fingerprints. Compact prompts
+    must preserve their causal labels as well, even under a 5.6K character
+    budget. Never retain source bytes or give these hypotheses proof authority.
+    """
+    return [
+        {
+            "mutationFingerprintPrefix": _clip(row.get("mutationFingerprint"), 16),
+            "reservedMechanisms": [
+                {
+                    key: _clip(mechanism[key], 72)
+                    for key in ("scope", "operation", "family", "path")
+                    if key in mechanism
+                }
+                for mechanism in (row.get("reservedMechanisms") or [])[:1]
+                if isinstance(mechanism, dict)
+            ],
+            "reservation_not_execution": True,
+        }
+        for row in (reservations or [])[-4:]
+        if isinstance(row, dict)
+    ]
+
+
 def build_force_prompt_payload(
     request: RepairRequest,
     causal_prior: dict[str, Any] | None = None,
@@ -2831,28 +2859,9 @@ def build_force_prompt_payload(
         payload["current_observations"] = payload["current_observations"][:2]
     if prompt_chars() > soft_limit:
         payload["prior_force_sandbox_failures"] = payload["prior_force_sandbox_failures"][:1]
-        # Keep *all* four same-run reservations, not just the oldest one.
-        # Earlier truncation hid later candidates from a CPU-sized prompt
-        # while the validator still rejected them as reserved duplicates.
-        # One bounded mechanism label + a hash prefix is enough for diversity;
-        # never carry rejected source bytes or claim a sandbox execution.
-        payload["force_portfolio_reservations"] = [
-            {
-                "mutationFingerprintPrefix": _clip(row.get("mutationFingerprint"), 16),
-                "reservedMechanisms": [
-                    {
-                        key: _clip(mechanism[key], 72)
-                        for key in ("scope", "operation", "family", "path")
-                        if key in mechanism
-                    }
-                    for mechanism in (row.get("reservedMechanisms") or [])[:1]
-                    if isinstance(mechanism, dict)
-                ],
-                "reservation_not_execution": True,
-            }
-            for row in payload["force_portfolio_reservations"][-4:]
-            if isinstance(row, dict)
-        ]
+        payload["force_portfolio_reservations"] = compact_force_portfolio_reservations(
+            payload["force_portfolio_reservations"]
+        )
         for field in ("runtime_variant_coverage", "current_route_contract",
                       "current_provider_structure", "runtime_template_prior"):
             value = payload.get(field)
