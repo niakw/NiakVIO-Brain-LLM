@@ -61,7 +61,7 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         # bounded compactor the 5600-character branch calls. This deterministic
         # fixture does not depend on unrelated source-window compression size.
         reserved = [{
-            "mutationFingerprint": f"{number:064x}",
+            "mutationFingerprint": (f"{number:02x}" + "a"*62),
             "lastMutationSummary": [{
                 "scope": "provider_bloc", "operation": "replace",
                 "family": f"test-family-{number}", "path": "synthetic/demo.js",
@@ -79,13 +79,13 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         self.assertEqual(len(before), 4, before)
         self.assertEqual(
             [x["mutationFingerprint"] for x in before],
-            [f"{number:064x}" for number in range(1, 5)],
+            [(f"{number:02x}" + "a"*62) for number in range(1, 5)],
         )
         compact = compact_force_portfolio_reservations(before)
         self.assertEqual(len(compact), 4, compact)
         self.assertEqual(
             [x["mutationFingerprintPrefix"] for x in compact],
-            [f"{number:064x}"[:16] for number in range(1, 5)],
+            [(f"{number:02x}" + "a"*62)[:16] for number in range(1, 5)],
         )
         self.assertEqual(
             [x["reservedMechanisms"][0]["family"] for x in compact],
