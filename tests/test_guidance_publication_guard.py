@@ -120,7 +120,30 @@ assert "guidance/niakvio-guidance-state.json" in workflow
 assert "guidance/niakvio-force-diagnostics.json" in workflow
 assert "files=5" in workflow
 
-print("paged guidance publication guard contract passed")
+# A late old Brain run must not clobber a newer published cycle merely because
+# force-with-lease was refreshed just before the push.
+assert 'merge-base --is-ancestor "$candidate_brain" "$published_brain"' in workflow
+assert 'echo "published=false" >> "$GITHUB_OUTPUT"' in workflow
+assert 'echo "published=true" >> "$GITHUB_OUTPUT"' in workflow
 
-# A late old Brain run must not clobber a newer published cycle merely because\n# force-with-lease was refreshed just before the push.\nassert 'merge-base --is-ancestor "$candidate_brain" "$published_brain"' in workflow\nassert 'echo "published=false" >> "$GITHUB_OUTPUT"' in workflow\nassert 'echo "published=true" >> "$GITHUB_OUTPUT"' in workflow\n
-# Publication also fails closed when Brain/main advances while a long Qwen page is running.\nassert '+refs/heads/main:refs/remotes/origin/main' in workflow\nassert 'merge-base --is-ancestor "$candidate_brain" "$current_main"' in workflow\nassert 'reason=brain_main_advanced' in workflow\n
+# Publication also fails closed when Brain/main advances while a long Qwen page is running.
+assert '+refs/heads/main:refs/remotes/origin/main' in workflow
+assert 'merge-base --is-ancestor "$candidate_brain" "$current_main"' in workflow
+assert 'reason=brain_main_advanced' in workflow
+
+# Source authority comes from the exact validated NiakVIO pin, even when
+# Brain/main contains newer workflow files. A newer published branch still
+# overrides an older candidate, and the checkout must match the validated SHA.
+for required in (
+    "id: validated_brain_pin",
+    'echo "sha=$pinned" >> "$GITHUB_OUTPUT"',
+    'validated_pin="${{ steps.validated_brain_pin.outputs.sha }}"',
+    'test "$candidate_brain" = "$validated_pin"',
+    'test "$(git -C brain rev-parse HEAD)" = "$validated_pin"',
+    'elif [ "$candidate_brain" = "$validated_pin" ]; then',
+    "FIELD_NIAKVIO_GUIDANCE_VALIDATED_PIN_PUBLISH allowed=true",
+    "reason=newer_brain_already_published",
+):
+    assert required in workflow,required
+assert workflow.index('FIELD_NIAKVIO_GUIDANCE_VALIDATED_PIN_PUBLISH') < workflow.index('reason=newer_brain_already_published')
+print("paged guidance publication guard contract passed")
