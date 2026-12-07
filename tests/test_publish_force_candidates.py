@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from niakvio_brain_llm.contracts import RepairRequest
-from niakvio_brain_llm.planner import _force_memory_blocks_mutations
+from niakvio_brain_llm.planner import _force_memory_blocks_mutations, _force_memory_block_reason
 from niakvio_brain_llm.niakvio_adapter import _provider_force_negative_memory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +56,51 @@ class ForceCandidatePublicationTests(unittest.TestCase):
                 "tests": [],
             },
         }
+
+    def test_reserved_portfolio_candidate_is_not_an_executed_failure(self):
+        mutation = {
+            "scope": "provider_bloc", "operation": "replace",
+            "find": "function kept(){return 0;}",
+            "replace": "function kept(){return 1;}",
+        }
+        fingerprint = mod.fingerprint([mutation])
+        reservation = RepairRequest(
+            provider_id="demo", failure_class="route_proven_gap",
+            observations=[{
+                "source": "brain-force-portfolio-reservation",
+                "value": [{
+                    "mutationFingerprint": fingerprint,
+                    "executionObserved": False,
+                    "lastOutcome": "candidate_reserved",
+                }],
+            }],
+        )
+        self.assertEqual(
+            _force_memory_block_reason(reservation, [mutation]),
+            "portfolio_reserved",
+        )
+        self.assertTrue(_force_memory_blocks_mutations(reservation, [mutation]))
+
+        memory = RepairRequest(
+            provider_id="demo", failure_class="route_proven_gap",
+            observations=[{
+                "source": "brain-force-sandbox-memory",
+                "value": [{
+                    "mutationFingerprint": fingerprint,
+                    "executionObserved": True,
+                    "materializedMutationObserved": True,
+                    "consecutiveFailures": 1,
+                    "lastOutcome": "rejected",
+                }],
+            }],
+        )
+        self.assertEqual(
+            _force_memory_block_reason(memory, [mutation]),
+            "executed_negative_memory",
+        )
+        memory.observations[0]["value"][0]["executionObserved"] = False
+        self.assertEqual(_force_memory_block_reason(memory, [mutation]), "")
+        self.assertFalse(_force_memory_blocks_mutations(memory, [mutation]))
 
     def test_single_candidate_is_publishable(self):
         out = mod.sanitize(
