@@ -2336,7 +2336,7 @@ def compact_force_portfolio_reservations(
     """
     return [
         {
-            "mutationFingerprintPrefix": _clip(row.get("mutationFingerprint"), 16),
+            "mutationFingerprintPrefix": str(row.get("mutationFingerprint") or "")[:16],
             "reservedMechanisms": [
                 {
                     key: _clip(mechanism[key], 72)
