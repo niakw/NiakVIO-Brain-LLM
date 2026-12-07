@@ -2831,7 +2831,28 @@ def build_force_prompt_payload(
         payload["current_observations"] = payload["current_observations"][:2]
     if prompt_chars() > soft_limit:
         payload["prior_force_sandbox_failures"] = payload["prior_force_sandbox_failures"][:1]
-        payload["force_portfolio_reservations"] = payload["force_portfolio_reservations"][:1]
+        # Keep *all* four same-run reservations, not just the oldest one.
+        # Earlier truncation hid later candidates from a CPU-sized prompt
+        # while the validator still rejected them as reserved duplicates.
+        # One bounded mechanism label + a hash prefix is enough for diversity;
+        # never carry rejected source bytes or claim a sandbox execution.
+        payload["force_portfolio_reservations"] = [
+            {
+                "mutationFingerprintPrefix": _clip(row.get("mutationFingerprint"), 16),
+                "reservedMechanisms": [
+                    {
+                        key: _clip(mechanism[key], 72)
+                        for key in ("scope", "operation", "family", "path")
+                        if key in mechanism
+                    }
+                    for mechanism in (row.get("reservedMechanisms") or [])[:1]
+                    if isinstance(mechanism, dict)
+                ],
+                "reservation_not_execution": True,
+            }
+            for row in payload["force_portfolio_reservations"][-4:]
+            if isinstance(row, dict)
+        ]
         for field in ("runtime_variant_coverage", "current_route_contract",
                       "current_provider_structure", "runtime_template_prior"):
             value = payload.get(field)
