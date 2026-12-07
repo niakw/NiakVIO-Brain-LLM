@@ -1166,11 +1166,11 @@ def _force_memory_blocks_mutation(
     return _force_memory_blocks_mutations(request, [mutation])
 
 
-def _force_memory_blocks_mutations(
+def _force_memory_block_reason(
     request: RepairRequest,
     mutations: list[dict[str, Any]],
-) -> bool:
-    """Reject an exact already-executed negative mutation on this provider.
+) -> str:
+    """Report exact current-portfolio reservation versus executed failure.
 
     provider_patch remains byte-context-sensitive because the mutation targets an
     authored generator file directly. provider_bloc mutations already carry the
@@ -1180,7 +1180,7 @@ def _force_memory_blocks_mutations(
     """
     scopes = {str(mutation.get("scope") or "") for mutation in mutations}
     if not scopes or not scopes.issubset({"provider_patch", "provider_bloc"}):
-        return False
+        return ""
 
     mutation_fp = _force_stable_fingerprint(mutations)
     context_fp = ""
@@ -1188,13 +1188,13 @@ def _force_memory_blocks_mutations(
         context = request.provider_context or {}
         digests = context.get("registered_patch_sha256")
         if not isinstance(digests, dict):
-            return False
+            return ""
         surfaces = []
         for mutation in mutations:
             path = str(mutation.get("path") or "")
             digest = str(digests.get(path) or "").strip().casefold()
             if not path or not re.fullmatch(r"[0-9a-f]{64}", digest):
-                return False
+                return ""
             surfaces.append({"scope": "provider_patch", "path": path, "sha256": digest})
         context_fp = _force_stable_fingerprint(surfaces)
 
@@ -1215,7 +1215,7 @@ def _force_memory_blocks_mutations(
             if source == "brain-force-portfolio-reservation":
                 # Same-run portfolio candidates are not failures; they are only
                 # reserved so later hypotheses must be causally distinct.
-                return True
+                return "portfolio_reserved"
             if int(row.get("consecutiveFailures") or 0) <= 0:
                 continue
             if row.get("executionObserved") is not True:
@@ -1229,13 +1229,21 @@ def _force_memory_blocks_mutations(
                 continue
             if "provider_bloc" in scopes:
                 if row.get("materializedMutationObserved") is True:
-                    return True
+                    return "executed_negative_memory"
                 continue
             if str(row.get("mutationContextFingerprint") or "").strip().casefold() == context_fp:
-                return True
-    return False
+                return "executed_negative_memory"
+    return ""
 
 
+
+
+def _force_memory_blocks_mutations(
+    request: RepairRequest,
+    mutations: list[dict[str, Any]],
+) -> bool:
+    """Compatibility boolean for consumers enforcing either safe block."""
+    return bool(_force_memory_block_reason(request, mutations))
 
 
 def _deterministic_complete_line_function_units(source: str) -> list[dict[str, Any]]:
@@ -4204,7 +4212,10 @@ class BrainPlanner:
                     if str(value).strip()
                 ),
             )
-            if _force_memory_blocks_mutations(request, proposal.mutations):
+            block_reason = _force_memory_block_reason(request, proposal.mutations)
+            if block_reason == "portfolio_reserved":
+                raise ValueError("model repeated a candidate reserved earlier in portfolio")
+            if block_reason == "executed_negative_memory":
                 raise ValueError("model repeated a candidate blocked by executed negative memory")
 
         if mutation_policy.get("force_abstain") and not proposal.abstain:
