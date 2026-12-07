@@ -9,6 +9,16 @@ from niakvio_brain_llm.planner import BrainPlanner, COMPACT_FORCE_SYSTEM_PROMPT,
 from niakvio_brain_llm.prompting import _force_source_windows, build_force_prompt_payload
 
 class PlannerTests(unittest.TestCase):
+    def test_force_prompts_exclude_recent_semantic_noops_without_weakening_proof(self):
+        from niakvio_brain_llm.planner import SYSTEM_PROMPT
+        for marker in ("regex character-class", "split/join"):
+            self.assertIn(marker, SYSTEM_PROMPT)
+        self.assertIn("[=:]", COMPACT_FORCE_SYSTEM_PROMPT)
+        self.assertIn("split(\"/\").join(\"/\")", COMPACT_FORCE_SYSTEM_PROMPT)
+        self.assertIn("abstain", COMPACT_FORCE_SYSTEM_PROMPT)
+        self.assertIn("current", COMPACT_FORCE_SYSTEM_PROMPT)
+        self.assertIn("terminal media", SYSTEM_PROMPT)
+
     def test_deterministic_variant_coverage_defers_quota_until_bounded_source_loop_finishes(self):
         source = (
             'function quality(f){return /(2160|1080|720|480)p/i.test(f)} '

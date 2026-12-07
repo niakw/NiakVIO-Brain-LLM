@@ -1,3 +1,8 @@
+## 2026-12-07 — Teach source-side Brain Force the causal edit contract
+
+- Deterministic guards reject a Qwen regex class permutation and a self-canceling escaped-slash decoder, but skipping the candidate alone can make a weak model repeat the same useless edit. Both the full and compact Force system prompts now say explicitly that these signatures cannot restore a terminal media chain: choose a different observable player/terminal mechanism or abstain. No new routes, hostnames, tokens or fixtures are supplied to the model.
+- Prompt test asserts these obligations without changing the model schema, decoded-media acceptance or current-byte pin. This is training/context steering plus executable semantic filters, **not** a newly repaired provider.
+
 ## 2026-12-07 — Force negative memory must be causal and numeric
 
 - Brain's Force planner, publisher and public adapter previously did not consistently exclude an explicitly noncausal executed child from the fingerprint blacklist. A provider might be prevented from retrying a method even though the source/executor never exercised that method. All three layers now reject `causalExerciseObserved=false` for executable negative authority, while preserving historical entries and respecting genuine executed/materialized failures.
