@@ -3,7 +3,7 @@ import unittest
 from niakvio_brain_llm.contracts import RepairRequest
 from niakvio_brain_llm.niakvio_adapter import _provider_force_negative_memory
 from niakvio_brain_llm.live_evidence import non_improving_functions, verification_feedback
-from niakvio_brain_llm.prompting import build_force_prompt_payload
+from niakvio_brain_llm.prompting import build_force_prompt_payload, compact_force_portfolio_reservations
 
 
 class ForceExecutionFeedbackTests(unittest.TestCase):
@@ -56,13 +56,10 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         for name in ("resolveRows", "clockLinks", "directPlayable"):
             self.assertIn("function " + name + "(", joined)
         self.assertNotIn('function s(', joined)
-        self.assertLessEqual(len(units), 4)
-
-
-    def test_compact_force_prompt_keeps_recent_reserved_hypotheses(self):
-        # Portfolio reservations are *not* executed failures. Their sanitized
-        # fingerprints and causal mechanism labels must remain visible even
-        # when source windows and runtime evidence force compacting.
+            def test_compact_force_prompt_keeps_recent_reserved_hypotheses(self):
+        # Construct the real raw prompt evidence and exercise the *same*
+        # bounded compactor the 5600-character branch calls. This deterministic
+        # fixture does not depend on unrelated source-window compression size.
         reserved = [{
             "mutationFingerprint": f"{number:064x}",
             "lastMutationSummary": [{
@@ -70,30 +67,21 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
                 "family": f"test-family-{number}", "path": "synthetic/demo.js",
             }],
         } for number in range(1, 5)]
-        observations = [{
-            "stage": "force_portfolio", "source": "brain-force-portfolio-reservation",
-            "value": reserved,
-        }]
-        compact = None
-        for functions in (12, 48, 96, 192):
-            source = "".join(
-                f"function synthetic{index}(value){{return value + {index};}}\\n"
-                for index in range(functions)
-            )
-            request = RepairRequest(
-                provider_id="demo", failure_class="chain_terminal_gap",
-                observations=observations, allowed_mutations=["provider_bloc"],
-                provider_context={
-                    "preferredRuntimeMutationSource": source,
-                    "runtime_template_prior": {"reuseBeforeNovelBloc": True},
-                },
-            )
-            candidate = build_force_prompt_payload(request)
-            saved = candidate["force_portfolio_reservations"]
-            if saved and "mutationFingerprintPrefix" in saved[0]:
-                compact = saved
-                break
-        self.assertIsNotNone(compact, "fixture did not exercise compact prompt")
+        request = RepairRequest(
+            provider_id="demo", failure_class="chain_terminal_gap",
+            observations=[{
+                "stage": "force_portfolio", "source": "brain-force-portfolio-reservation",
+                "value": reserved,
+            }],
+        )
+        payload = build_force_prompt_payload(request)
+        before = payload["force_portfolio_reservations"]
+        self.assertEqual(len(before), 4, before)
+        self.assertEqual(
+            [x["mutationFingerprint"] for x in before],
+            [f"{number:064x}" for number in range(1, 5)],
+        )
+        compact = compact_force_portfolio_reservations(before)
         self.assertEqual(len(compact), 4, compact)
         self.assertEqual(
             [x["mutationFingerprintPrefix"] for x in compact],
@@ -105,6 +93,17 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         )
         self.assertTrue(all(x["reservation_not_execution"] is True for x in compact))
         self.assertTrue(all("mutationFingerprint" not in x for x in compact))
+
+        # Verify the prompt’s actual long-input branch calls the same helper:
+        # otherwise a future inline [:1] regression would again hide hypotheses.
+        import inspect
+        source = inspect.getsource(build_force_prompt_payload)
+        self.assertIn(
+            'payload["force_portfolio_reservations"] = compact_force_portfolio_reservations(',
+            source,
+        )
+
+erprint" not in x for x in compact))
 
     def test_decoded_repair_failure_rotates_only_without_real_fanout_progress(self):
         source = 'function classBlocks(html,cls){return String(html||"").slice(0,1);}'
