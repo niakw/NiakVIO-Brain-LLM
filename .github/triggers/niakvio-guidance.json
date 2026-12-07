@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "70f863b981eb94b95b63b25feb429e3980525358",
-  "reason": "2026-12-07 exact-current-source replay after validated-Brain-pin publication guard fix: three representative families, same pinned Brain 96c2196 under NiakVIO source authority; preserve anti-stale published branch, no publication/proof/direct mutation authority from model proposals.",
+  "niakvio_sha": "e4de6c31ec8584af9ff67f4bef05290cd922cc25",
+  "reason": "2026-12-07 replay exact 3-family Qwen cohort from source e4de6c31 with newly CI/security validated Brain 3ea972c5 (atomic gitlink and pin), source-pinned, prior-only. Supersede stale 96c2196/70f863b9 run; require verified guidance branch publication but never treat it as provider execution or decoded video.",
   "requested_repair_queue": [
     "french-manga",
     "corsflix",
     "moiflix"
   ],
-  "retry": 95,
+  "retry": 96,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
