@@ -475,6 +475,7 @@ def main() -> int:
     def _force_rejection_reason(exc: Exception) -> str:
         message = str(exc).casefold()
         for needle, code in (
+            ("reserved earlier in portfolio", "portfolio_reserved"),
             ("blocked by executed negative memory", "executed_negative_memory"),
             ("missing or oversized", "missing_or_oversized"),
             ("placeholder or synthetic", "placeholder_or_synthetic"),
@@ -616,11 +617,15 @@ def main() -> int:
             reason = _force_rejection_reason(exc)
             retry_request = copy.deepcopy(request)
             instructions = {
+                "portfolio_reserved": (
+                    "this candidate is already reserved in this same-run portfolio but has "
+                    "not necessarily executed. Select a distinct current-byte mechanism or "
+                    "abstain; a changed diagnosis or confidence is not a new edit"
+                ),
                 "executed_negative_memory": (
-                    "this exact candidate was already executed and rejected, or reserved earlier "
-                    "in this portfolio; use the negative memory to change the causal mechanism "
-                    "and produce a materially different current-byte edit, or abstain. Renaming "
-                    "the diagnosis or changing confidence does not create a new candidate"
+                    "this exact candidate was executed and rejected in a prior sandbox; "
+                    "use bounded negative evidence to choose a materially different "
+                    "current-byte mechanism or abstain. Do not claim a new execution"
                 ),
                 "syntax_error": (
                     "previous edit broke syntax; change only one complete expression "
