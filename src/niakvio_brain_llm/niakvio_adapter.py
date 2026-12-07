@@ -999,9 +999,42 @@ def _provider_android_tv_emulator_observations(
             "providerMutationAuthority": False,
         }
         results.append(result)
-        if len(results) >= 4:
+    # The archive has multiple fixtures per exact JS/version. A blind first-4
+    # cap discarded later *causally distinct* fetch errors while preserving
+    # three low-signal siblings from the same run. Retain up to four typed
+    # distinct signatures, then fill any remaining slots in original order.
+    # All rows have already passed exact bundle, manifest and authority gates;
+    # selection never creates a new diagnostic or promotes historical proof.
+    def signature(row: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            tuple(row.get("nativeRuntimeUnattributedCategories") or []),
+            tuple(row.get("nativeRuntimeUnattributedPhases") or []),
+            tuple(row.get("quickJsPhases") or []),
+            tuple(row.get("quickJsErrors") or []),
+            tuple(row.get("nativeSourceScriptShapePatterns") or []),
+            tuple(row.get("playerFailureClasses") or []),
+            tuple(row.get("nativeHlsTopologyPatterns") or []),
+            row.get("nativeHardTimeoutObserved") is True,
+            row.get("nativeExtractionPositiveObserved") is True,
+            row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True,
+        )
+
+    selected: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
+    for row in results:
+        key = signature(row)
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(row)
+        if len(selected) == 4:
+            return selected
+    for row in results:
+        if len(selected) >= 4:
             break
-    return results
+        if row not in selected:
+            selected.append(row)
+    return selected
 
 
 _CATALOGUE_SHAPES = frozenset({
