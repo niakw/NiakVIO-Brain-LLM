@@ -1,11 +1,13 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "6c743268b8fc01b17c45294710d307805208343b",
-  "reason": "2026-11-19 Brain-first quick-win TV/client discrepancy #2: Sadisflix only in VF, exact active JS SHA256 abfd1ce22ebd5e99b3dee1806b96eac2483c02e80c7c4966870aed2c5d46bc26; independent official TV current-bundle historical runs 44529501795 and 44551637696 selected plugin for Interstellar but 25s hard native execution timeout, QuickJS call only, Promise bridge_ok in latter. User did not see streams. Diagnose client/network/timeout/provider ownership with bounded model and persisted sanitized causal memory, NO provider JS mutation from historical-only evidence; preserve four manifests and no-anime; no FULL without source-matched decoded terminal playback.",
+  "niakvio_sha": "b9e40bd33d5669b6b7ab89c31e85ad8fe400aabc",
+  "reason": "2026-12-07 three source-pinned current Repair families: french-manga CANDIDATE OK (terminal identity/player proof missing), corsflix CHAIN REACHED (terminal media extraction), moiflix ROUTE PROVEN (route to playable media). Brain-LLM must discover or abstain on a causal program. Prior-only sanitized hypotheses, independent byte-bound Repair and official native playback mandatory; zero repairs assumed. No manifest/provider activation.",
   "requested_repair_queue": [
-    "sadisflix"
+    "french-manga",
+    "corsflix",
+    "moiflix"
   ],
-  "retry": 92,
+  "retry": 93,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
