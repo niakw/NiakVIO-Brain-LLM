@@ -2145,14 +2145,20 @@ def _provider_force_negative_memory(payload: Any, provider_id: str) -> list[dict
     for value in entries:
         if not isinstance(value, dict) or _canon(value.get("providerId")) != wanted:
             continue
-        failures = int(value.get("consecutiveFailures") or 0)
-        successes = int(value.get("successes") or 0)
+        try:
+            failures = int(value.get("consecutiveFailures") or 0)
+            successes = int(value.get("successes") or 0)
+            total_failures = int(value.get("failures") or 0)
+        except (TypeError, ValueError, OverflowError):
+            # One malformed historical receipt must not abort the current
+            # provider's Brain planning, nor become a fabricated negative.
+            continue
         if failures <= 0 and successes <= 0:
             continue
         out.append({
             "memoryRole": "force_sandbox_execution",
             "consecutiveFailures": failures,
-            "failures": int(value.get("failures") or 0),
+            "failures": total_failures,
             "successes": successes,
             "lastOutcome": str(value.get("lastOutcome") or "")[:80],
             "lastReason": str(value.get("lastReason") or "")[:240],
@@ -2181,10 +2187,13 @@ def _provider_force_negative_memory(payload: Any, provider_id: str) -> list[dict
             # in the generator, adapter, publisher and current-byte sandbox.
             "executionObserved": (
                 value.get("executionObserved") is True
+                and value.get("causalExerciseObserved") is not False
                 and _canon(value.get("lastOutcome")) not in
                 {"profile unavailable", "not generated", "accepted", "verified", "success"}
             ),
             "materializedMutationObserved": value.get("materializedMutationObserved") is True,
+            **({"causalExerciseObserved": value.get("causalExerciseObserved") is True}
+               if "causalExerciseObserved" in value else {}),
         })
 
     # Keep every execution key for deterministic replay exclusions, newest

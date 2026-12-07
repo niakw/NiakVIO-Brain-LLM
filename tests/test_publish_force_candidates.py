@@ -246,6 +246,61 @@ class ForceCandidatePublicationTests(unittest.TestCase):
                               materializedMutationObserved=materialized):
                 check(outcome, observed, materialized, blocked)
 
+
+    def test_noncausal_and_malformed_negative_receipts_cannot_veto_force(self):
+        mutation = {
+            "scope": "provider_bloc", "operation": "upsert",
+            "family": "terminal_extraction", "find": "return old();",
+            "replace": "return improved();",
+        }
+        fp = mod.fingerprint([mutation])
+        context = "b" * 64
+        base = {
+            "providerId": "demo", "mutationFingerprint": fp,
+            "mutationContextFingerprint": context, "executionObserved": True,
+            "materializedMutationObserved": True, "lastOutcome": "rejected",
+            "lastMutationSummary": [{"scope": "provider_bloc", "operation": "upsert"}],
+            "consecutiveFailures": 3, "failures": 3,
+        }
+        from niakvio_brain_llm.planner import _force_memory_block_reason
+        def verdict(receipt):
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                (root / "automation").mkdir()
+                (root / "automation/brain-llm-force-memory.json").write_text(
+                    json.dumps({"entries": [receipt]}), encoding="utf-8"
+                )
+                blocked = self.old_memory(root)
+            request = RepairRequest(
+                provider_id="demo", failure_class="chain_terminal_gap",
+                allowed_mutations=["provider_bloc"],
+                observations=[{"source": "brain-force-sandbox-memory", "value": [receipt]}],
+            )
+            return (
+                mod.force_candidate_blocked(
+                    blocked, provider="demo", mutation_fp=fp,
+                    context_fp=context, scopes={"provider_bloc"}
+                ),
+                _force_memory_block_reason(request, [mutation]),
+                _provider_force_negative_memory({"entries": [receipt]}, "demo"),
+            )
+        blocked, reason, projected = verdict(base)
+        self.assertTrue(blocked)
+        self.assertEqual(reason, "executed_negative_memory")
+        self.assertTrue(projected[0]["executionObserved"])
+        for invalid in (
+            {**base, "causalExerciseObserved": False},
+            {**base, "consecutiveFailures": "malformed"},
+        ):
+            with self.subTest(invalid=invalid):
+                blocked, reason, projected = verdict(invalid)
+                self.assertFalse(blocked)
+                self.assertEqual(reason, "")
+                if invalid.get("causalExerciseObserved") is False:
+                    self.assertFalse(projected[0]["executionObserved"])
+                else:
+                    self.assertEqual(projected, [])
+
     def test_unexecuted_rejection_does_not_remove_sandbox_candidate(self):
         mutation = self.row("candidate-a")["proposal"]["mutations"][0]
         fp = mod.fingerprint([mutation])

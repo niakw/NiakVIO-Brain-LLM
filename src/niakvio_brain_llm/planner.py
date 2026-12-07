@@ -1216,9 +1216,15 @@ def _force_memory_block_reason(
                 # Same-run portfolio candidates are not failures; they are only
                 # reserved so later hypotheses must be causally distinct.
                 return "portfolio_reserved"
-            if int(row.get("consecutiveFailures") or 0) <= 0:
+            try:
+                failures = int(row.get("consecutiveFailures") or 0)
+            except (TypeError, ValueError, OverflowError):
                 continue
-            if row.get("executionObserved") is not True:
+            if failures <= 0 or row.get("executionObserved") is not True:
+                continue
+            # An executed child which never exercised the proposed causal
+            # mechanism is not evidence that the hypothesis was disproved.
+            if row.get("causalExerciseObserved") is False:
                 continue
             # Old Brain memories sometimes claimed an executed failure
             # without any child bytes. Never block a viable exact mutation on

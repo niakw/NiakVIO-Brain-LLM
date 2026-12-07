@@ -1,3 +1,9 @@
+## 2026-12-07 — Force negative memory must be causal and numeric
+
+- Brain's Force planner, publisher and public adapter previously did not consistently exclude an explicitly noncausal executed child from the fingerprint blacklist. A provider might be prevented from retrying a method even though the source/executor never exercised that method. All three layers now reject `causalExerciseObserved=false` for executable negative authority, while preserving historical entries and respecting genuine executed/materialized failures.
+- Malformed counters in one persisted receipt now fail individually rather than raising `ValueError` and aborting the current provider's Brain planning or publishing process. Regression test checks planner/publisher/adapter agreement for a genuine negative, an explicitly noncausal child and malformed numeric memory.
+- This is Brain-side accounting, not media proof. Prior native decoded playback count and certified repairs remain unchanged.
+
 ## 2026-12-07 — Brain-LLM source-side causal Force mutation filter
 
 - Current NiakVIO [FORCE 47895201663](https://github.com/niakw/NiakVIO/actions/runs/47895201663) showed one Qwen Corsflix exact regex-class reordering `[:=]→[=:]` and two Moiflix escaped-slash-decoder edits that turn meaningful `split("\\\\/").join("/")` into ineffective `split("/").join("/")`. NiakVIO now rejects these after generation, but these should not be emitted as source-pinned executable Brain candidates at all.

@@ -184,7 +184,8 @@ def load_force_memory(root: Path) -> set[tuple[str,str,str]]:
         # the planner and the adapter that project the same exact ledger.
         outcome=str(row.get("lastOutcome") or "").strip().casefold().replace("-","_")
         if (outcome in {"not_generated","profile_unavailable","accepted","verified","success"}
-            or row.get("executionObserved") is not True):
+            or row.get("executionObserved") is not True
+            or row.get("causalExerciseObserved") is False):
             continue
         summary=row.get("lastMutationSummary") or []
         if row.get("materializedMutationObserved") is False:
@@ -194,11 +195,15 @@ def load_force_memory(root: Path) -> set[tuple[str,str,str]]:
             for item in summary
         ) and row.get("materializedMutationObserved") is not True):
             continue
+        try:
+            failures = int(row.get("consecutiveFailures") or 0)
+        except (TypeError, ValueError, OverflowError):
+            continue
         if (
             provider
             and re.fullmatch(r"[0-9a-f]{64}",mutation_fp)
             and re.fullmatch(r"[0-9a-f]{64}",context_fp)
-            and int(row.get("consecutiveFailures") or 0)>0
+            and failures > 0
         ):
             blocked.add((provider,mutation_fp,context_fp))
     return blocked
