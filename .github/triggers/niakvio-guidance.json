@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "b9e40bd33d5669b6b7ab89c31e85ad8fe400aabc",
-  "reason": "2026-12-07 replay exact three-family source-pinned advisor with validated Brain SHA from NiakVIO pin (96c2196), preserving event cohort before switching the checkout. The previous push was launched before the pinned Brain checkout workflow fix. No authority for provider mutation, verified playback or publication; must abstain if evidence insufficient.",
+  "niakvio_sha": "70f863b981eb94b95b63b25feb429e3980525358",
+  "reason": "2026-12-07 exact-current-source replay after validated-Brain-pin publication guard fix: three representative families, same pinned Brain 96c2196 under NiakVIO source authority; preserve anti-stale published branch, no publication/proof/direct mutation authority from model proposals.",
   "requested_repair_queue": [
     "french-manga",
     "corsflix",
     "moiflix"
   ],
-  "retry": 94,
+  "retry": 95,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
