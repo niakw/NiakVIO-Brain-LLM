@@ -88,6 +88,7 @@ jobs:
       # Brain files. Preserve only event-scoped target selection before switching
       # the Brain source to the exact SHA validated by NiakVIO.
       - name: Enforce exact validated Brain SHA from NiakVIO source
+        id: validated_brain_pin
         shell: bash
         env:
           REQUESTED_BRAIN_SHA: ${{ inputs.brain_sha || '' }}
@@ -122,6 +123,7 @@ jobs:
           fi
           git -C brain checkout --detach "$pinned"
           test "$(git -C brain rev-parse HEAD)" = "$pinned"
+          echo "sha=$pinned" >> "$GITHUB_OUTPUT"
           echo "FIELD_NIAKVIO_GUIDANCE_VALIDATED_BRAIN_PIN sha=$pinned source_sha=${{ steps.source.outputs.sha }} publication_authority=false"
 
       - name: Resolve exact requested Repair cohort
@@ -847,12 +849,16 @@ jobs:
           git -C brain config user.email "actions@users.noreply.github.com"
           candidate_brain="${{ steps.page.outputs.brain_sha }}"
           candidate_source="${{ steps.source.outputs.sha }}"
+          validated_pin="${{ steps.validated_brain_pin.outputs.sha }}"
+          [[ "$validated_pin" =~ ^[0-9a-f]{40}$ ]] || { echo "validated Brain pin absent" >&2; exit 6; }
+          test "$candidate_brain" = "$validated_pin" || { echo "advisor code differs from validated Brain pin" >&2; exit 6; }
+          test "$(git -C brain rev-parse HEAD)" = "$validated_pin" || { echo "checked-out Brain bytes differ from validated pin" >&2; exit 6; }
           git -C brain fetch origin "+refs/heads/main:refs/remotes/origin/main"
           current_main="$(git -C brain rev-parse refs/remotes/origin/main)"
           # A continuation page is intentionally pinned to the Brain revision
           # that published page 1. Brain main may advance while the cycle runs.
-          # Allow that exact incomplete cycle to finish, but do not let any
-          # other stale run publish after main has moved.
+          # Allow the incomplete cycle or an exact NiakVIO-validated Brain
+          # pin, but never let a run overwrite a newer published Brain revision.
           git -C brain fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" || true
           same_incomplete_cycle=false
           if git -C brain show "refs/remotes/origin/$BRANCH:guidance/niakvio-guidance-state.json" > "$RUNNER_TEMP/niakvio-guidance-state.continuation.json" 2>/dev/null; then
@@ -898,6 +904,12 @@ jobs:
                 echo "FIELD_NIAKVIO_GUIDANCE_CONTINUATION_PIN allowed=true candidate=$candidate_brain current=$current_main source=$candidate_source"
               elif [ "$trigger_only_advance" = "true" ]; then
                 echo "FIELD_NIAKVIO_GUIDANCE_TRIGGER_ONLY_ADVANCE allowed=true candidate=$candidate_brain current=$current_main source=$candidate_source"
+              elif [ "$candidate_brain" = "$validated_pin" ]; then
+                # The event workflow may advance independently; validated Brain
+                # code is the source-pinned gitlink, not the event branch HEAD.
+                # The published-branch ancestry guard below still rejects any
+                # candidate older than the Brain already published.
+                echo "FIELD_NIAKVIO_GUIDANCE_VALIDATED_PIN_PUBLISH allowed=true candidate=$candidate_brain current=$current_main source=$candidate_source"
               else
                 echo "published=false" >> "$GITHUB_OUTPUT"
                 echo "FIELD_NIAKVIO_GUIDANCE_STALE_PUBLISH skipped=true reason=brain_main_advanced candidate=$candidate_brain current=$current_main"
