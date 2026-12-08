@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .contracts import RepairRequest
+from .strict_counts import trusted_count
 from .advisor_experiments import exhausted_advisor_profiles
 from .niakvio_adapter import (
     _PLAYER_TARGET_STRUCTURE_CLASSES,
@@ -2572,7 +2573,7 @@ def build_force_prompt_payload(
         {
             "lastReason": _clip(row.get("lastReason"), 180),
             "lastOutcome": _clip(row.get("lastOutcome"), 60),
-            "consecutiveFailures": int(row.get("consecutiveFailures") or 0),
+            "consecutiveFailures": trusted_count(row.get("consecutiveFailures")),
             "executionObserved": row.get("executionObserved") is True,
             **{
                 key: row[key]

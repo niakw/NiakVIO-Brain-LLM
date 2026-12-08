@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .contracts import RepairRequest
+from .strict_counts import trusted_count
 from .provider_context import build_provider_context, build_validated_reference_patterns
 
 def _load(path: Path, default: Any) -> Any:
@@ -2046,9 +2047,9 @@ def _provider_negative_memory(payload: Any, provider_id: str) -> list[dict[str, 
             "llmAdvisorExperimentFingerprint": str(value.get("llmAdvisorExperimentFingerprint") or "")[:80],
             "experimentVariant": value.get("experimentVariant"),
             "experimentGeneration": value.get("experimentGeneration"),
-            "consecutiveFailures": int(value.get("consecutiveFailures") or 0),
-            "failures": int(value.get("failures") or 0),
-            "successes": int(value.get("successes") or 0),
+            "consecutiveFailures": trusted_count(value.get("consecutiveFailures")),
+            "failures": trusted_count(value.get("failures")),
+            "successes": trusted_count(value.get("successes")),
             "lastOutcome": str(value.get("lastOutcome") or "")[:120],
             "lastReason": str(value.get("lastReason") or "")[:240],
             **(
@@ -2098,8 +2099,8 @@ def _merge_provider_negative_memory(
                 combined["executionObserved"] = prior_executed or incoming_executed
             for field in ("consecutiveFailures", "failures", "successes"):
                 combined[field] = max(
-                    int(current.get(field) or 0),
-                    int(row.get(field) or 0),
+                    trusted_count(current.get(field)),
+                    trusted_count(row.get(field)),
                 )
             if prior_executed and not incoming_executed:
                 combined["lastOutcome"] = current.get("lastOutcome")
@@ -2145,14 +2146,11 @@ def _provider_force_negative_memory(payload: Any, provider_id: str) -> list[dict
     for value in entries:
         if not isinstance(value, dict) or _canon(value.get("providerId")) != wanted:
             continue
-        try:
-            failures = int(value.get("consecutiveFailures") or 0)
-            successes = int(value.get("successes") or 0)
-            total_failures = int(value.get("failures") or 0)
-        except (TypeError, ValueError, OverflowError):
-            # One malformed historical receipt must not abort the current
-            # provider's Brain planning, nor become a fabricated negative.
-            continue
+        # No coerced bool, fractional or string counter may become an
+        # executed negative or positive prior for this provider.
+        failures = trusted_count(value.get("consecutiveFailures"))
+        successes = trusted_count(value.get("successes"))
+        total_failures = trusted_count(value.get("failures"))
         if failures <= 0 and successes <= 0:
             continue
         out.append({

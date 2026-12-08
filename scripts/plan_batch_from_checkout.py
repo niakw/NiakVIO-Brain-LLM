@@ -19,6 +19,7 @@ from niakvio_brain_llm.document_memory import DocumentStore
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.orchestrator import BrainOrchestrator
 from niakvio_brain_llm.planner import BrainPlanner
+from niakvio_brain_llm.strict_counts import trusted_count
 from niakvio_brain_llm.prompting import repeated_live_binding_rejection
 from niakvio_brain_llm.retrieval import ExperienceStore
 from niakvio_brain_llm.repair_family import repair_family_descriptor, select_family_wave
@@ -353,7 +354,7 @@ def main() -> int:
                     continue
                 provider_failure_burden[provider_id] = (
                     provider_failure_burden.get(provider_id, 0)
-                    + max(0, int(raw.get("consecutiveFailures") or 0))
+                    + trusted_count(raw.get("consecutiveFailures"))
                 )
         for census_row in selected:
             provider_id = str(census_row.get("provider") or "").strip()

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .contracts import RepairRequest
+from .strict_counts import trusted_count
 
 ROLES = ("search", "detail", "episode", "player", "source", "api", "other")
 ROUTE_POLICIES = ("owned_only", "owned_plus_peer", "owned_plus_peer_generic")
@@ -121,10 +122,7 @@ def blocks_advisor_experiment(row: dict[str, Any]) -> bool:
     outcome = canon(row.get("lastOutcome"))
     if outcome in {"profile-unavailable", "not-generated"} and row.get("executionObserved") is not True:
         return False
-    try:
-        failures = int(row.get("consecutiveFailures") or 0)
-    except (TypeError, ValueError):
-        return False
+    failures = trusted_count(row.get("consecutiveFailures"))
     return failures > 0 and outcome not in {"accepted", "verified", "success"}
 
 

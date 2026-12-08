@@ -102,6 +102,27 @@ class ForceCandidatePublicationTests(unittest.TestCase):
         self.assertEqual(_force_memory_block_reason(memory, [mutation]), "")
         self.assertFalse(_force_memory_blocks_mutations(memory, [mutation]))
 
+    def test_force_memory_rejects_coerced_failure_counters(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ledger = Path(temp) / "automation" / "brain-llm-force-memory.json"
+            ledger.parent.mkdir(parents=True)
+            values = [True, False, 2.5, "2", -1, None, 2]
+            rows = [{
+                "providerId": "demo",
+                "mutationFingerprint": f"{i:064x}",
+                "mutationContextFingerprint": f"{i + 100:064x}",
+                "consecutiveFailures": count,
+                "lastOutcome": "rejected",
+                "executionObserved": True,
+                "materializedMutationObserved": True,
+                "causalExerciseObserved": True,
+            } for i, count in enumerate(values, 1)]
+            ledger.write_text(json.dumps({"entries": rows}), encoding="utf-8")
+            self.assertEqual(
+                self.old_memory(Path(temp)),
+                {("demo", f"{7:064x}", f"{107:064x}")},
+            )
+
     def test_single_candidate_is_publishable(self):
         out = mod.sanitize(
             [self.row("candidate-a")],

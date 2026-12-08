@@ -13,6 +13,7 @@ from niakvio_brain_llm.mutation_guard import validate_mutations, reject_introduc
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.provider_context import published_provider_row
 from niakvio_brain_llm.repair_family import repair_family_descriptor
+from niakvio_brain_llm.strict_counts import trusted_count
 
 PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,159}$")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
@@ -186,10 +187,7 @@ def load_force_memory(root: Path) -> set[tuple[str,str,str]]:
             or row.get("materializedMutationObserved") is not True
             or row.get("causalExerciseObserved") is False):
             continue
-        try:
-            failures = int(row.get("consecutiveFailures") or 0)
-        except (TypeError, ValueError, OverflowError):
-            continue
+        failures = trusted_count(row.get("consecutiveFailures"))
         if (
             provider
             and re.fullmatch(r"[0-9a-f]{64}",mutation_fp)

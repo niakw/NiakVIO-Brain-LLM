@@ -14,7 +14,7 @@ def fingerprint(value):
 
 
 class PlannerNegativeMemoryTests(unittest.TestCase):
-    def plan(self, mutations, *, failed=None, source_digest="a" * 64, execution_observed=True, materialized_observed=True, last_outcome="rejected"):
+    def plan(self, mutations, *, failed=None, source_digest="a" * 64, execution_observed=True, materialized_observed=True, last_outcome="rejected", consecutive_failures=1):
         path = "scripts/provider_patches/demo_runtime.py"
         request = RepairRequest(
             provider_id="demo",
@@ -33,7 +33,7 @@ class PlannerNegativeMemoryTests(unittest.TestCase):
                     "mutationContextFingerprint": fingerprint([
                         {"scope": "provider_patch", "path": path, "sha256": "a" * 64},
                     ]),
-                    "consecutiveFailures": 1,
+                    "consecutiveFailures": consecutive_failures,
                     "lastReason": "required_category_playable_proof:movie",
                     "lastOutcome": last_outcome,
                     "executionObserved": execution_observed,
@@ -101,6 +101,15 @@ class PlannerNegativeMemoryTests(unittest.TestCase):
             "replace": "function search(){return alternateTitle();}",
         }]
         self.assertEqual(self.plan(mutations, failed=[self.bloc()]).mutations, mutations)
+
+    def test_nonstrict_failure_counters_are_not_execution_evidence(self):
+        mutation = self.bloc()
+        for malformed in (True, False, 2.5, "2", -1, None):
+            with self.subTest(value=malformed):
+                self.assertEqual(
+                    self.plan([mutation], consecutive_failures=malformed).mutations,
+                    [mutation],
+                )
 
     def test_unexecuted_candidate_is_not_negative_execution_memory(self):
         mutations = [self.bloc()]

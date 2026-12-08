@@ -16,6 +16,7 @@ if str(SRC) not in sys.path:
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.repair_family import repair_family_descriptor, select_family_wave
 from niakvio_brain_llm.routing import REPLAYABLE_FAMILY_MECHANISMS
+from niakvio_brain_llm.strict_counts import trusted_count
 
 
 def canon(value: object) -> str:
@@ -146,8 +147,8 @@ def select_wave(
             continue
         provider = canon(raw.get("providerId"))
         if provider:
-            burden[provider] = burden.get(provider, 0) + max(
-                0, int(raw.get("consecutiveFailures") or 0)
+            burden[provider] = burden.get(provider, 0) + trusted_count(
+                raw.get("consecutiveFailures")
             )
 
     census = load_json(niakvio_root / "automation" / "provider-census-status.json")

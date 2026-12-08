@@ -22,6 +22,7 @@ from .advisor_experiments import (
 )
 from .source_units import javascript_function_end as _deterministic_function_end, javascript_if_block_span
 from .contracts import RepairProposal, RepairRequest
+from .strict_counts import trusted_count
 from .document_memory import DocumentStore
 from .mutation_guard import validate_mutations
 from .policy import build_mutation_policy
@@ -1216,10 +1217,7 @@ def _force_memory_block_reason(
                 # Same-run portfolio candidates are not failures; they are only
                 # reserved so later hypotheses must be causally distinct.
                 return "portfolio_reserved"
-            try:
-                failures = int(row.get("consecutiveFailures") or 0)
-            except (TypeError, ValueError, OverflowError):
-                continue
+            failures = trusted_count(row.get("consecutiveFailures"))
             if (failures <= 0
                     or row.get("executionObserved") is not True
                     or row.get("materializedMutationObserved") is not True):
