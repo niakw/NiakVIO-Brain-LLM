@@ -1,13 +1,21 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "df8db9ed0cb7b75ae66463d24c2c57fef133eaaa",
-  "reason": "2026-12-07 re-run three-family Qwen after Brain 2a58bd44 exact validated pin and NiakVIO df8db9ed canonical Learning/Repair import protections. Supersede obsolete e4de6c31/3ea972c5 work; no model publication, direct mutation, verified identity or native playback authority. Apply only after exact source, fingerprint, compiled, materialized and client evidence.",
+  "niakvio_sha": "c4da0ea2816bd9daf44c1398237e482a36e6d8ec",
+  "reason": "2026-12-09 portfolio-wide Brain-first re-synthesis after full-cohort Fast Repair 48189566189 yielded zero accepted/zero source progress and rejected outdated external Brain guidance 2a58bd44 against the current validated Brain a2c1ec3d. Evaluate all eleven current Repair providers across movie/tv/anime in bounded Qwen 3B local pages; carry actual native/Retest negative memory and family evidence. Never publish without current-byte compilation, official NuvioTV identity-correct decoded media, audio and non-regression.",
   "requested_repair_queue": [
-    "french-manga",
+    "67movies",
+    "anikototv",
+    "anime-sama",
     "corsflix",
-    "moiflix"
+    "french-anime",
+    "french-manga",
+    "frenchstream",
+    "moiflix",
+    "nakios",
+    "primewire",
+    "shuttletv"
   ],
-  "retry": 97,
+  "retry": 98,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
