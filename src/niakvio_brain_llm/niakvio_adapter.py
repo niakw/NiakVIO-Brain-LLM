@@ -2187,6 +2187,7 @@ def _provider_force_negative_memory(payload: Any, provider_id: str) -> list[dict
             # in the generator, adapter, publisher and current-byte sandbox.
             "executionObserved": (
                 value.get("executionObserved") is True
+                and value.get("materializedMutationObserved") is True
                 and value.get("causalExerciseObserved") is not False
                 and _canon(value.get("lastOutcome")) not in
                 {"profile unavailable", "not generated", "accepted", "verified", "success"}

@@ -1,3 +1,9 @@
+## 2026-12-08 — FORCE patch negatives require exact materialized execution in every Brain consumer
+
+- NiakVIO `9e410e45` hardened FORCE memory writing to require both `executionObserved=true` and `materializedMutationObserved=true`. Brain's planner still let an old exact-context `provider_patch` failure without a materialization witness suppress a viable edit, while publisher excluded only explicit `materializedMutationObserved=false`; adapter projected such history as executed. This is a negative-memory contract divergence, even though provider_bloc already had tighter proof requirements.
+- Brain planner, publisher and public adapter now all require *explicitly true* execution and materialization for mutation-specific negative authority; `causalExerciseObserved=false` remains excluded. Historical rows and portfolio reservations remain available without becoming false negative authority.
+- A three-layer regression proves a current matching patch is blocked only with both flags true, not when materialization is false or absent. Existing provider_bloc tests assert consistent source authority. This is a selection correction, **not** a newly executed/certified repair. NiakVIO pin and official native playback require independent proof; neither is changed by this Brain commit.
+
 ## 2026-12-07 — Teach source-side Brain Force the causal edit contract
 
 - Deterministic guards reject a Qwen regex class permutation and a self-canceling escaped-slash decoder, but skipping the candidate alone can make a weak model repeat the same useless edit. Both the full and compact Force system prompts now say explicitly that these signatures cannot restore a terminal media chain: choose a different observable player/terminal mechanism or abstain. No new routes, hostnames, tokens or fixtures are supplied to the model.

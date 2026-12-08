@@ -178,22 +178,13 @@ def load_force_memory(root: Path) -> set[tuple[str,str,str]]:
         provider=canon(row.get("providerId"))
         mutation_fp=str(row.get("mutationFingerprint") or "").strip().casefold()
         context_fp=str(row.get("mutationContextFingerprint") or "").strip().casefold()
-        # A missing legacy flag is NOT proof of executed child bytes.
-        # Rejected provider_bloc also requires a materialized mutation, not
-        # merely a proposed edit/old ignored generator file. This must match
-        # the planner and the adapter that project the same exact ledger.
+        # Old patch/Bloc failures missing materialization attestation
+        # remain history, not executed negative-memory authority.
         outcome=str(row.get("lastOutcome") or "").strip().casefold().replace("-","_")
         if (outcome in {"not_generated","profile_unavailable","accepted","verified","success"}
             or row.get("executionObserved") is not True
+            or row.get("materializedMutationObserved") is not True
             or row.get("causalExerciseObserved") is False):
-            continue
-        summary=row.get("lastMutationSummary") or []
-        if row.get("materializedMutationObserved") is False:
-            continue
-        if (summary and all(
-            isinstance(item,dict) and item.get("scope")=="provider_bloc"
-            for item in summary
-        ) and row.get("materializedMutationObserved") is not True):
             continue
         try:
             failures = int(row.get("consecutiveFailures") or 0)

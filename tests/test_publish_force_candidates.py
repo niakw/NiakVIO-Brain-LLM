@@ -224,8 +224,8 @@ class ForceCandidatePublicationTests(unittest.TestCase):
             )
             self.assertEqual(
                 projected[0]["executionObserved"],
-                last_outcome == "rejected" and observed is True,
-                (last_outcome, observed),
+                last_outcome == "rejected" and observed is True and materialized is True,
+                (last_outcome, observed, materialized),
             )
             self.assertEqual(
                 projected[0]["materializedMutationObserved"],
@@ -246,6 +246,56 @@ class ForceCandidatePublicationTests(unittest.TestCase):
                               materializedMutationObserved=materialized):
                 check(outcome, observed, materialized, blocked)
 
+
+    def test_patch_negative_requires_materialized_bytes_across_three_brain_layers(self):
+        # Old patch negatives without materialized bytes are historical, not
+        # authority to exclude a current exact-source retry.
+        from niakvio_brain_llm.planner import _force_stable_fingerprint
+        path = "scripts/provider_patches/demo_runtime_v1.py"
+        source_digest = "d" * 64
+        mutation = {"scope": "provider_patch", "operation": "unified_diff",
+                    "path": path, "diff": "--- a/x\\n+++ b/x\\n@@ -1 +1 @@\\n-a\\n+b"}
+        fp = mod.fingerprint([mutation])
+        context = _force_stable_fingerprint([
+            {"scope": "provider_patch", "path": path, "sha256": source_digest}
+        ])
+        for proof in (True, False, None):
+            with self.subTest(materialized=proof):
+                receipt = {
+                    "providerId": "demo", "mutationFingerprint": fp,
+                    "mutationContextFingerprint": context,
+                    "executionObserved": True, "causalExerciseObserved": True,
+                    "lastOutcome": "rejected", "consecutiveFailures": 2,
+                    "failures": 2, "successes": 0,
+                    "lastMutationSummary": [{"scope": "provider_patch", "path": path}],
+                }
+                if proof is not None:
+                    receipt["materializedMutationObserved"] = proof
+                with tempfile.TemporaryDirectory() as td:
+                    root = Path(td)
+                    (root / "automation").mkdir()
+                    (root / "automation/brain-llm-force-memory.json").write_text(
+                        json.dumps({"entries": [receipt]}), encoding="utf-8",
+                    )
+                    blocked = self.old_memory(root)
+                should_block = proof is True
+                self.assertEqual(bool(blocked), should_block)
+                request = RepairRequest(
+                    provider_id="demo", failure_class="route_proven_gap",
+                    allowed_mutations=["provider_patch"],
+                    provider_context={"registered_patch_sha256": {path: source_digest}},
+                    observations=[{"source": "brain-force-sandbox-memory", "value": [receipt]}],
+                )
+                self.assertEqual(
+                    _force_memory_block_reason(request, [mutation]),
+                    "executed_negative_memory" if should_block else "",
+                )
+                projected = _provider_force_negative_memory(
+                    {"entries": [receipt]}, "demo",
+                )
+                self.assertEqual(len(projected), 1)
+                self.assertIs(projected[0]["executionObserved"], should_block)
+                self.assertIs(projected[0]["materializedMutationObserved"], should_block)
 
     def test_noncausal_and_malformed_negative_receipts_cannot_veto_force(self):
         mutation = {

@@ -1220,7 +1220,11 @@ def _force_memory_block_reason(
                 failures = int(row.get("consecutiveFailures") or 0)
             except (TypeError, ValueError, OverflowError):
                 continue
-            if failures <= 0 or row.get("executionObserved") is not True:
+            if (failures <= 0
+                    or row.get("executionObserved") is not True
+                    or row.get("materializedMutationObserved") is not True):
+                # Exact executed and materialized bytes are mandatory for
+                # every mutation scope; legacy patch negatives are not proof.
                 continue
             # An executed child which never exercised the proposed causal
             # mechanism is not evidence that the hypothesis was disproved.
@@ -1234,9 +1238,7 @@ def _force_memory_block_reason(
                            "accepted", "verified", "success"}:
                 continue
             if "provider_bloc" in scopes:
-                if row.get("materializedMutationObserved") is True:
-                    return "executed_negative_memory"
-                continue
+                return "executed_negative_memory"
             if str(row.get("mutationContextFingerprint") or "").strip().casefold() == context_fp:
                 return "executed_negative_memory"
     return ""
