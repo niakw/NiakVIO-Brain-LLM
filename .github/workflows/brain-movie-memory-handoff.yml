@@ -1,0 +1,38 @@
+name: Brain movie identity memory exact-source handoff
+on:
+  push:
+    branches: [main]
+    paths:
+      - tests/test_real_movie_memory_handoff.py
+      - .github/workflows/brain-movie-memory-handoff.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-pinned-brain-handoff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout external Brain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Checkout source-pinned NiakVIO after memory restoration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: niakw/NiakVIO
+          ref: 3b467b34251acbab44b0837a51ace169ed04fe2c
+          path: source-niakvio
+          persist-credentials: false
+          submodules: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Verify the exact historical file source and route via real Brain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source-niakvio rev-parse HEAD)" = 3b467b34251acbab44b0837a51ace169ed04fe2c
+          python3 -m pip install -e . --disable-pip-version-check
+          python3 tests/test_real_movie_memory_handoff.py source-niakvio
