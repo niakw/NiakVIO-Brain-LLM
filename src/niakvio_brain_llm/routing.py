@@ -155,6 +155,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
             or bool(row.get("nativeHlsTopologyPatterns"))
             or (row.get("nativeExtractionPositiveObserved") is True
                 and bool(row.get("playerFailureClasses")))
+            or _official_movie_title_debt(row)
         )
         unresolved_fetch = (
             row.get("appSelected") is True
@@ -174,6 +175,39 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
     return best
 
 
+def _official_movie_title_debt(row: dict[str, Any]) -> bool:
+    """Exact-byte historical missing-identity evidence, diagnostic-only."""
+    if not isinstance(row, dict):
+        return False
+    debt = row.get("nativeMovieTitleDebt")
+    return (
+        row.get("client") == "tv"
+        and row.get("historicalOnly") is True
+        and row.get("requestType") == "movie"
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and isinstance(debt, dict)
+        and debt.get("kind") == "missing_media_identity_or_transport_proof"
+        and debt.get("blockedStage") == "stream_identity_unverified"
+        and debt.get("nextEvidenceTool") == "provider_owned_movie_title_and_runtime"
+        and debt.get("temporalState") in {
+            "not_observed", "transition_into_visible_scene_unverified",
+            "changing_visible_scene_candidate", "visual_transition_unverified",
+        }
+        and all(row.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+        and all(debt.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+        and bool(__import__("re").fullmatch(r"[0-9a-f]{40}", str(row.get("sourceNiakvioSha") or "")))
+        and bool(__import__("re").fullmatch(r"[0-9a-f]{64}", str(row.get("providerArtifactSha256") or "")))
+        and str(row.get("sourceRunId") or "").isdigit()
+    )
+
+
 def route_request(
     request: RepairRequest,
     store: ExperienceStore | None = None,
@@ -189,9 +223,13 @@ def route_request(
     failure = _canon(request.failure_class)
     transport_class = _canon((request.census_prior or {}).get("harnessTransportClass"))
 
-    # A healthy provider should never pay LLM inference cost unless an explicit
-    # regression/failure was attached to the request.
-    if status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}:
+    official_tv = _official_android_tv_diagnostic(request)
+    native_movie_debt = _official_movie_title_debt(official_tv)
+    # FULL OK in a historical census can describe extraction, not content
+    # identity. A pinned negative proof debt deserves one non-mutating
+    # discriminator, even when the old catalogue status was FULL OK.
+    if (status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}
+            and not native_movie_debt):
         return RoutingDecision(
             mode="skip",
             reason="current provider state does not require repair reasoning",
@@ -203,7 +241,6 @@ def route_request(
     # A synthetic control executed through the same official QuickJS
     # PluginRuntime is a stronger *runtime* diagnostic than any one provider
     # count=0. It is not media proof and never authorizes a provider patch.
-    official_tv = _official_android_tv_diagnostic(request)
     # A source-pinned native host/outcome sequence is more discriminating than
     # the generic awaited-Promise suspicion. Keep a genuinely broken immediate
     # baseline fail-closed, but do not let the older Promise prior hide an
@@ -298,6 +335,27 @@ def route_request(
                 "distinguish a missing script from a redirect, page template, domain retirement or unimplemented source route before selecting a family Bloc",
                 "never authorize a provider patch from a 404/410 alone; require an independently validated family representative",
                 "only promote a generated Core or family candidate after exact-byte NuvioTV episode decode, audio tracks and sibling non-regression",
+            ],
+        )
+
+    if native_movie_debt:
+        # A READY player/HLS 200 with a plausible duration but no provider-
+        # owned title is not a correct movie. Obtain independent source title
+        # and final-stream binding; never fabricate the title from TMDB.
+        return RoutingDecision(
+            mode="probe",
+            reason="source-pinned official Android TV returned a movie stream but the independent source title is missing; the duration and player state cannot establish content identity",
+            target_layer="unknown",
+            strategy="verify_provider_owned_movie_title_runtime_provenance",
+            prior_confidence=0.93,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "trace the real provider catalogue/search/detail title and release year independent of TMDB request labels",
+                "prove that this exact provider-owned catalogue item leads to the same final native stream; reject generic 720p or player branding as a title",
+                "compare independently measured complete player runtime against the TMDB reference within existing 10/20 percent tiers",
+                "confirm correct decoded moving movie frames, audio/subtitle selection and a different-film control on official NuvioTV",
+                "only then consider a reusable Brain/Core provenance propagation repair, materialized and independently validated before any provider publication",
             ],
         )
 

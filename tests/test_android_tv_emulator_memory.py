@@ -228,6 +228,70 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
             data["rows"][0][key] = value
             self.assertEqual(self.get(data), [])
 
+
+    def test_strict_movie_identity_debt_survives_learning_handoff(self):
+        data = self.report()
+        row = data["rows"][0]
+        row.update({
+            "requestType": "movie",
+            "fixture": "interstellar-2014",
+            "readerEvidenceComplete": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 1,
+            "nativeProofDebtTasks": [{
+                "kind": "missing_media_identity_or_transport_proof",
+                "blockedStage": "stream_identity_unverified",
+                "contextRelation": "overlap_observed",
+                "nextEvidenceTool": "provider_owned_movie_title_and_runtime",
+                "temporalState": "transition_into_visible_scene_unverified",
+                "causalHypothesisStatus": "unproven",
+                "peerFixture": "",
+                "proofAuthority": False, "publicationAuthority": False,
+                "nativePlaybackAuthority": False, "providerMutationAuthority": False,
+                "providerJsMutationAllowed": False, "rawAddressRetained": False,
+                "url": "https://PRIVATE.example/?secret=TOKEN",
+            }],
+        })
+        result = self.get(data)
+        self.assertEqual(len(result), 1)
+        debt = result[0]["nativeMovieTitleDebt"]
+        self.assertEqual(debt["nextEvidenceTool"], "provider_owned_movie_title_and_runtime")
+        self.assertEqual(debt["blockedStage"], "stream_identity_unverified")
+        self.assertFalse(result[0]["readerEvidenceComplete"])
+        self.assertTrue(result[0]["historicalOnly"])
+        self.assertNotIn("PRIVATE", repr(result))
+        self.assertNotIn("url", repr(result))
+        for flag in ("proofAuthority", "publicationAuthority",
+                     "nativePlaybackAuthority", "providerMutationAuthority"):
+            self.assertIs(debt[flag], False)
+        # Malformed or wrongly scoped debts cannot be imported as positive
+        # evidence, a title oracle or a provider mutation authority.
+        for change in (
+            {"nextEvidenceTool": "source_episode_identity_coordinate"},
+            {"blockedStage": "native_stream_not_observed"},
+            {"temporalState": "static_or_low_change"},
+            {"proofAuthority": True},
+            {"providerMutationAuthority": True},
+            {"rawAddressRetained": True},
+            {"peerFixture": "other-film"},
+            {"causalHypothesisStatus": "validated"},
+            {"kind": "suspected_cross_work_visual_reuse"},
+        ):
+            poisoned = self.report()
+            poisoned["rows"][0].update(row)
+            poisoned["rows"][0]["nativeProofDebtTasks"] = [
+                {**row["nativeProofDebtTasks"][0], **change}
+            ]
+            self.assertIsNone(self.get(poisoned)[0]["nativeMovieTitleDebt"], change)
+        wrong = self.report()
+        wrong["rows"][0].update(row)
+        wrong["rows"][0]["requestType"] = "anime"
+        self.assertIsNone(self.get(wrong)[0]["nativeMovieTitleDebt"])
+        wrong = self.report()
+        wrong["rows"][0].update(row)
+        wrong["rows"][0]["providerArtifactSha256"] = "f"*64
+        self.assertEqual(self.get(wrong), [])
+
     def test_cross_provider_not_imported(self):
         data = self.report()
         data["rows"][0]["provider"] = "sadisflix"

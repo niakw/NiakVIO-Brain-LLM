@@ -799,6 +799,58 @@ def _provider_retest_history_observations(
     return output
 
 
+def _source_pinned_movie_title_debt(row: dict[str, Any], lane: str) -> dict[str, Any] | None:
+    """A narrow, non-promoting projection of NiakVIO's verified negative memory.
+
+    Never copy arbitrary task strings, movie titles, HLS addresses or a model's
+    claimed media identity. The upstream ledger already checks exact provider
+    bytes and source/fixture correspondence before supplying this observation.
+    """
+    if lane != "movie" or row.get("nativeExtractionPositiveObserved") is not True:
+        return None
+    tasks = row.get("nativeProofDebtTasks")
+    if not isinstance(tasks, list):
+        return None
+    valid = []
+    for task in tasks[:4]:
+        if not isinstance(task, dict):
+            continue
+        if not (
+            task.get("kind") == "missing_media_identity_or_transport_proof"
+            and task.get("blockedStage") == "stream_identity_unverified"
+            and task.get("nextEvidenceTool") == "provider_owned_movie_title_and_runtime"
+            and task.get("temporalState") in {
+                "not_observed", "transition_into_visible_scene_unverified",
+                "changing_visible_scene_candidate", "visual_transition_unverified",
+            }
+            and task.get("contextRelation") in {
+                "not_run", "empty_context", "overlap_observed",
+                "no_exact_overlap", "minimal_failed", "invalid_comparison",
+            }
+            and task.get("causalHypothesisStatus") == "unproven"
+            and task.get("peerFixture") in ("", None)
+            and all(task.get(flag) is False for flag in (
+                "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+                "providerMutationAuthority", "providerJsMutationAllowed",
+                "rawAddressRetained",
+            ))
+        ):
+            continue
+        valid.append(task)
+    if len(valid) != 1:
+        return None
+    return {
+        "kind": "missing_media_identity_or_transport_proof",
+        "blockedStage": "stream_identity_unverified",
+        "nextEvidenceTool": "provider_owned_movie_title_and_runtime",
+        "temporalState": valid[0]["temporalState"],
+        "proofAuthority": False,
+        "publicationAuthority": False,
+        "nativePlaybackAuthority": False,
+        "providerMutationAuthority": False,
+    }
+
+
 _ANDROID_TV_STATES = frozenset({
     "ready", "playing", "error", "short_media", "buffering", "unknown",
     "ended", "timeout", "not_reached", "paused",
@@ -992,6 +1044,7 @@ def _provider_android_tv_emulator_observations(
                 if type(v) is int and 400 <= v <= 599
             }),
             "playerStates": states,
+            "nativeMovieTitleDebt": _source_pinned_movie_title_debt(row, lane),
             "readerEvidenceComplete": row.get("readerEvidenceComplete") is True,
             "historicalOnly": True,
             "proofAuthority": False,
@@ -1015,6 +1068,7 @@ def _provider_android_tv_emulator_observations(
             tuple(row.get("nativeSourceScriptShapePatterns") or []),
             tuple(row.get("playerFailureClasses") or []),
             tuple(row.get("nativeHlsTopologyPatterns") or []),
+            bool(row.get("nativeMovieTitleDebt")),
             row.get("nativeHardTimeoutObserved") is True,
             row.get("nativeExtractionPositiveObserved") is True,
             row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True,
@@ -1022,7 +1076,10 @@ def _provider_android_tv_emulator_observations(
 
     selected: list[dict[str, Any]] = []
     seen: set[tuple[Any, ...]] = set()
-    for row in results:
+    # Do not let four historical low-signal siblings hide an exact positive
+    # extraction with unproven movie identity. Still retain distinct families.
+    ordered = sorted(results, key=lambda row: bool(row.get("nativeMovieTitleDebt")), reverse=True)
+    for row in ordered:
         key = signature(row)
         if key in seen:
             continue
@@ -1030,7 +1087,7 @@ def _provider_android_tv_emulator_observations(
         selected.append(row)
         if len(selected) == 4:
             return selected
-    for row in results:
+    for row in ordered:
         if len(selected) >= 4:
             break
         if row not in selected:

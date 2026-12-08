@@ -7,6 +7,54 @@ from niakvio_brain_llm.routing import route_request
 
 
 class RoutingTests(unittest.TestCase):
+
+    def test_real_movie_negative_debt_routes_source_provenance_not_episode_or_provider_patch(self):
+        observation = {
+            "source": "official-android-tv-emulator", "client": "tv",
+            "requestType": "movie", "historicalOnly": True,
+            "appSelected": True, "nativeExtractionPositiveObserved": True,
+            "readerEvidenceComplete": False,
+            "sourceRunId": "48172573874", "sourceNiakvioSha": "a"*40,
+            "providerArtifactSha256": "b"*64,
+            "proofAuthority": False, "publicationAuthority": False,
+            "nativePlaybackAuthority": False, "providerMutationAuthority": False,
+            "nativeMovieTitleDebt": {
+                "kind": "missing_media_identity_or_transport_proof",
+                "blockedStage": "stream_identity_unverified",
+                "nextEvidenceTool": "provider_owned_movie_title_and_runtime",
+                "temporalState": "transition_into_visible_scene_unverified",
+                "proofAuthority": False, "publicationAuthority": False,
+                "nativePlaybackAuthority": False, "providerMutationAuthority": False,
+            },
+        }
+        def decision(change=None):
+            value={**observation, **(change or {})}
+            return route_request(RepairRequest(
+                provider_id="purstream", status="FULL OK", failure_class="healthy",
+                observations=[{"source": "official-android-tv-emulator", "value": value}],
+            ))
+        positive=decision()
+        self.assertEqual(positive.mode, "probe")
+        self.assertEqual(positive.strategy,
+                         "verify_provider_owned_movie_title_runtime_provenance")
+        self.assertEqual(positive.target_layer, "unknown")
+        self.assertFalse(positive.requires_llm)
+        self.assertEqual(positive.allowed_mutations, [])
+        self.assertTrue(any("different-film" in a for a in positive.next_actions))
+        for corrupted in (
+            {"nativeExtractionPositiveObserved": False},
+            {"requestType": "anime"},
+            {"sourceRunId": "UNKNOWN"},
+            {"providerArtifactSha256": "WRONG"},
+            {"sourceNiakvioSha": "WRONG"},
+            {"proofAuthority": True},
+            {"nativeMovieTitleDebt": None},
+            {"nativeMovieTitleDebt": {
+                **observation["nativeMovieTitleDebt"], "publicationAuthority": True,
+            }},
+        ):
+            self.assertEqual(decision(corrupted).mode, "skip",corrupted)
+
     def test_full_ok_without_failure_skips_llm(self):
         decision = route_request(
             RepairRequest(provider_id="demo", failure_class="healthy", status="FULL OK")

@@ -944,3 +944,21 @@ still required to accept a candidate.
 ## Nested HLS master topology stays Core-owned
 
 Official Android TV evidence may show positive provider extraction while an independent bounded HLS probe observes an HTTP-2xx multivariant root whose selected child is itself multivariant, and the production player reports malformed-manifest parsing. NiakVIO-Brain-LLM accepts only the enum `multivariant_child_multivariant_2xx` from the exact-byte official-TV ledger; no URL, manifest body, header, token or host is imported. This routes to the Core strategy `unwrap_nested_hls_master_before_native_player` with no provider mutation or publication authority. A future executable candidate must preserve the inner adaptive master and request context, then prove decoded video, long-form duration, correct episode identity and expected audio/subtitle topology in official NuvioTV before family propagation.
+
+
+### Brain handoff for missing movie identity (2026-12-09)
+
+The NiakVIO official Android TV Learning ledger may retain a strictly negative
+\`stream_identity_unverified\` debt even when the overall native reader run
+is incomplete. The Brain-LLM adapter accepts it **only** for the exact
+provider-JS digest and active manifest scope, with an observed movie stream,
+safe negative-only task enums and all mutation/playback/publication authority
+flags false. This is diagnostic acquisition, not decoded-media proof.
+
+The routing plane places the movie title-provenance witness ahead of generic
+episode-coordinate guesses, but behind stronger previously validated HLS/Core
+or source-shape discrepancies. It requests a provider-owned catalogue title
+with a same-stream native duration check, visible decoded moving frames, audio
+and a distinct-film control, never a requested TMDB title copied into provider
+metadata. It remains a deterministic read-only probe; no provider JS writes or
+release claims are authorized.
