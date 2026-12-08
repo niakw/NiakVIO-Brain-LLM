@@ -618,7 +618,7 @@ def _portfolio_source_prompt_witness(request: RepairRequest) -> dict[str, Any]:
     A source HTTP response in GitHub is not TV reachability or movie identity.
     Nothing from the original resolver URLs or arbitrary model text passes.
     """
-    for obs in (request.observations or [])[:60]:
+    for obs in (getattr(request, "observations", None) or [])[:60]:
         if not isinstance(obs, dict) or obs.get("source") != "independent-portfolio-source-probe":
             continue
         r = obs.get("value")

@@ -23,7 +23,7 @@ def ledger(state="site_validated",provider="anidb"):
     }
 
 class PortfolioSourceObservationTests(unittest.TestCase):
-    def test_portfolio_source_observation_per_provider_and_domain_family():
+    def test_portfolio_source_observation_per_provider_and_domain_family(self):
         for state,tool in (
             ("site_validated","independently_verify_player_extraction_and_native_media"),
             ("direct_unresolved","reconcile_domain_authority_or_network_environment"),
@@ -49,7 +49,7 @@ class PortfolioSourceObservationTests(unittest.TestCase):
             assert payload["portfolio_source_witness"]==witness
             assert payload["portfolio_source_witness"]["nativePlaybackAuthority"] is False
 
-    def test_adversarial_source_evidence_never_escapes_current_safe_context():
+    def test_adversarial_source_evidence_never_escapes_current_safe_context(self):
         base=ledger()
         assert _provider_portfolio_authority_observation(base,"other")=={}
         for scope,val in (
