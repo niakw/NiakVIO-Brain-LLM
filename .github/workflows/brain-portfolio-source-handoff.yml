@@ -1,0 +1,37 @@
+name: Brain portfolio source evidence real NiakVIO handoff
+on:
+  push:
+    branches: [main]
+    paths:
+      - tests/portfolio_source_real_handoff.py
+      - .github/workflows/brain-portfolio-source-handoff.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-source-fleet-memory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Checkout the current independent Brain
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Checkout NiakVIO's exact persisted original 52-source evidence
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: niakw/NiakVIO
+          ref: 5a13d07537524327b99fe65a3726067da0a6873a
+          path: source-niakvio
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Recompute real 52-provider source memory to Brain advisor and prompt
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C source-niakvio rev-parse HEAD)" = 5a13d07537524327b99fe65a3726067da0a6873a
+          python3 -m pip install -e . --disable-pip-version-check
+          python3 tests/portfolio_source_real_handoff.py source-niakvio
