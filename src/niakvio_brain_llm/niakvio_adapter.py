@@ -851,6 +851,80 @@ def _source_pinned_movie_title_debt(row: dict[str, Any], lane: str) -> dict[str,
     }
 
 
+
+_PORTFOLIO_SOURCE_STATES = frozenset({
+    "validated", "site_validated", "retained_last_known_good",
+    "hub_unresolved", "direct_unresolved", "pending_confirmation", "inconclusive",
+})
+_PORTFOLIO_SOURCE_KINDS = frozenset({
+    "hub", "telegram_public", "redirect", "source_redirect",
+    "search_confirmed", "curated_direct", "unknown",
+})
+
+
+def _provider_portfolio_authority_observation(payload: Any, provider_id: str) -> dict[str, Any]:
+    """Admit one sanitized fleet source diagnosis as historical-only context.
+
+    The report has no independent current provider JS digest, unlike actual
+    NuvioTV receipts. It can rank *what to investigate*, never authorize a
+    provider patch, classify an origin as healthy, or certify media playback.
+    """
+    if not isinstance(payload, dict) or (
+        payload.get("schemaVersion") != 1
+        or payload.get("authority") != "independent-github-source-diagnostic-only"
+        or any(payload.get(k) is not False for k in (
+            "proofAuthority", "publicationAuthority", "providerMutationAuthority",
+            "nativePlaybackAuthority",
+        ))
+    ):
+        return {}
+    sha = str(payload.get("sourceNiakvioSha") or "")
+    run = str(payload.get("sourceRunId") or "")
+    census = str(payload.get("sourceCensusRunId") or "")
+    rows = payload.get("rows")
+    if (not re.fullmatch(r"[a-f0-9]{40}", sha)
+            or not run.isdigit()
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", census)
+            or not isinstance(rows, list) or not 1 <= len(rows) <= 400
+            or type(payload.get("providerCount")) is not int
+            or payload["providerCount"] != len(rows)):
+        return {}
+    wanted = _canon(provider_id).replace("_", "-")
+    matching = [r for r in rows if isinstance(r, dict) and r.get("provider") == wanted]
+    if len(matching) != 1:
+        return {}
+    row = matching[0]
+    state = row.get("state")
+    kind = row.get("sourceKind")
+    count = row.get("candidateCount")
+    if (state not in _PORTFOLIO_SOURCE_STATES
+            or kind not in _PORTFOLIO_SOURCE_KINDS
+            or type(count) is not int or not 0 <= count <= 64
+            or type(row.get("siteCandidateObserved")) is not bool
+            or any(row.get(k) is not False for k in (
+                "officialClientVerified", "proofAuthority",
+                "publicationAuthority", "providerMutationAuthority",
+                "nativePlaybackAuthority", "rawAddressRetained",
+            ))):
+        return {}
+    return {
+        "source": "independent-github-source-diagnostic-only",
+        "provider": wanted,
+        "state": state,
+        "sourceKind": kind,
+        "candidateCount": count,
+        "siteCandidateObserved": row["siteCandidateObserved"],
+        "sourceRunId": run,
+        "sourceCensusRunId": census,
+        "sourceNiakvioSha": sha,
+        "historicalOnly": True,
+        "officialClientVerified": False,
+        "proofAuthority": False,
+        "publicationAuthority": False,
+        "nativePlaybackAuthority": False,
+        "providerMutationAuthority": False,
+    }
+
 _ANDROID_TV_STATES = frozenset({
     "ready", "playing", "error", "short_media", "buffering", "unknown",
     "ended", "timeout", "not_reached", "paused",
@@ -2487,6 +2561,7 @@ def request_from_checkout(
     causal_memory = _load(root / "automation" / "brain-causal-diagnostics-history.json", {})
     user_client_reports = _load(root / "automation" / "user-client-provider-field-observations.json", {})
     android_tv_emulator = _load(root / "automation" / "brain-android-tv-emulator-history.json", {})
+    portfolio_source = _load(root / "automation" / "brain-portfolio-authority-observations.json", {})
     catalogue_source_probe = _load(
         root / "automation" / "brain-catalogue-source-probe-history.json", {},
     )
@@ -2607,6 +2682,9 @@ def request_from_checkout(
     causal_diagnostic_priors = _provider_causal_diagnostic_priors(
         causal_memory, provider_id,
         current_bundle_sha256=str(published_bundle.get("sha256") or ""),
+    )
+    portfolio_source_observation = _provider_portfolio_authority_observation(
+        portfolio_source, provider_id,
     )
     android_tv_observations = _provider_android_tv_emulator_observations(
         android_tv_emulator, provider_id,
@@ -2809,6 +2887,10 @@ def request_from_checkout(
             *(
                 [{"source": "official-android-tv-emulator", "value": item}
                  for item in android_tv_observations]
+            ),
+            *(
+                [{"source": "independent-portfolio-source-probe", "value": portfolio_source_observation}]
+                if portfolio_source_observation else []
             ),
             *(
                 [{"source": "independent-catalogue-source-probe", "value": item}

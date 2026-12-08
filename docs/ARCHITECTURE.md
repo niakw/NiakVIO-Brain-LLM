@@ -962,3 +962,19 @@ with a same-stream native duration check, visible decoded moving frames, audio
 and a distinct-film control, never a requested TMDB title copied into provider
 metadata. It remains a deterministic read-only probe; no provider JS writes or
 release claims are authorized.
+
+
+### 2026-12-09 — Fleet source-authority evidence is available to Brain LLM
+
+NiakVIO's source-pinned portfolio probe of 52 active authority-rediscovery providers
+returned 28 Github-hosted \`site_validated\` routes and 24 \`direct_unresolved\`
+routes. These are **not** official NuvioTV transport or video proofs.
+
+\`niakvio_adapter\` reads only a strictly bounded, sanitized, nonpromoting
+per-provider classification from \`automation/brain-portfolio-authority-observations.json\`,
+keeping its source run, source commit, historical-only status and all four
+authority flags false. \`prompting\` reserves the resulting category as an
+enum-only witness through advisor context compaction; it directs *read-only*
+next evidence either toward player/extraction or source/domain/network
+reconciliation. It cannot certify media, bypass Repair safety gates or supply
+a new provider mutation from a GitHub HTTP success.

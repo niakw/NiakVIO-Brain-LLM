@@ -611,6 +611,50 @@ def _source_contract_prompt_witness(request: RepairRequest) -> dict[str, Any]:
     return {}
 
 
+
+def _portfolio_source_prompt_witness(request: RepairRequest) -> dict[str, Any]:
+    """Survive CPU prompt compaction with a bounded non-authoritative enum.
+
+    A source HTTP response in GitHub is not TV reachability or movie identity.
+    Nothing from the original resolver URLs or arbitrary model text passes.
+    """
+    for obs in (request.observations or [])[:60]:
+        if not isinstance(obs, dict) or obs.get("source") != "independent-portfolio-source-probe":
+            continue
+        r = obs.get("value")
+        if not (isinstance(r, dict)
+                and r.get("source") == "independent-github-source-diagnostic-only"
+                and r.get("historicalOnly") is True
+                and r.get("officialClientVerified") is False
+                and r.get("state") in {
+                    "validated", "site_validated", "retained_last_known_good",
+                    "hub_unresolved", "direct_unresolved", "pending_confirmation", "inconclusive",
+                }
+                and r.get("sourceKind") in {
+                    "hub", "telegram_public", "redirect", "source_redirect",
+                    "search_confirmed", "curated_direct", "unknown",
+                }
+                and type(r.get("candidateCount")) is int
+                and 0 <= r["candidateCount"] <= 64
+                and all(r.get(k) is False for k in (
+                    "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+                    "providerMutationAuthority",
+                ))):
+            continue
+        return {
+            "state": r["state"], "sourceKind": r["sourceKind"],
+            "candidateCount": r["candidateCount"],
+            "historicalOnly": True, "officialClientVerified": False,
+            "sourceAction": (
+                "independently_verify_player_extraction_and_native_media"
+                if r["state"] in {"validated", "site_validated"}
+                else "reconcile_domain_authority_or_network_environment"
+            ),
+            "mutationAuthority": False, "nativePlaybackAuthority": False,
+        }
+    return {}
+
+
 def build_prompt_payload(
     request: RepairRequest,
     experiences: list[dict[str, Any]],
@@ -669,8 +713,10 @@ def build_prompt_payload(
         document_text_limit = 650 if high_confidence else 900
 
     source_contract_witness = _source_contract_prompt_witness(request)
+    portfolio_source_witness = _portfolio_source_prompt_witness(request)
     payload = {
         **({"source_contract_witness": source_contract_witness} if source_contract_witness else {}),
+        **({"portfolio_source_witness": portfolio_source_witness} if portfolio_source_witness else {}),
         "request": compact_request(
             request,
             high_confidence=high_confidence,
