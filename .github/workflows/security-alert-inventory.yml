@@ -14,6 +14,10 @@ on:
       - 'tests/**'
       - 'pyproject.toml'
       - 'config/**'
+      # An exact Brain pin may advance on architecture/memory-only updates.
+      # Audit the final immutable revision, not only its previous code SHA.
+      - 'docs/**'
+      - 'MEMORY.md'
   schedule:
     - cron: '19 4 * * 1'
 
