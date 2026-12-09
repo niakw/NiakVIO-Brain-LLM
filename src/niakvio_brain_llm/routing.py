@@ -208,6 +208,40 @@ def _official_movie_title_debt(row: dict[str, Any]) -> bool:
     )
 
 
+def _official_hls_ready_identity_debt(row: dict[str, Any]) -> bool:
+    """Strict, non-authorizing official TV reader stage with missing work identity.
+
+    Source and exact provider-byte provenance were established by the adapter.
+    This stage only redirects Brain's next diagnostic step away from redoing
+    an extractor that already returned playable HLS to the official player.
+    A READY player is NOT the correct movie/episode, moving scene or audio UI.
+    """
+    if not isinstance(row, dict):
+        return False
+    return (
+        row.get("source") == "official-android-tv-emulator"
+        and row.get("client") == "tv"
+        and row.get("historicalOnly") is True
+        and row.get("requestType") in {"movie", "tv", "anime"}
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and row.get("nativeReaderStage") == "hls_ready_identity_unverified"
+        and "ready" in (row.get("playerStates") or [])
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{40}", str(row.get("sourceNiakvioSha") or "")
+        ))
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{64}", str(row.get("providerArtifactSha256") or "")
+        ))
+        and str(row.get("sourceRunId") or "").isdigit()
+        and all(row.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+    )
+
+
 def route_request(
     request: RepairRequest,
     store: ExperienceStore | None = None,
@@ -225,12 +259,12 @@ def route_request(
 
     official_tv = _official_android_tv_diagnostic(request)
     native_movie_debt = _official_movie_title_debt(official_tv)
+    native_hls_ready_identity_debt = _official_hls_ready_identity_debt(official_tv)
     # FULL OK in a historical census can describe extraction, not content
     # identity. A pinned negative proof debt deserves one non-mutating
     # discriminator, even when the old catalogue status was FULL OK.
     if (status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}
-            and not native_movie_debt):
-        return RoutingDecision(
+            and not native_movie_debt and not native_hls_ready_identity_debt):        return RoutingDecision(
             mode="skip",
             reason="current provider state does not require repair reasoning",
             target_layer=layer,
@@ -356,6 +390,42 @@ def route_request(
                 "compare independently measured complete player runtime against the TMDB reference within existing 10/20 percent tiers",
                 "confirm correct decoded moving movie frames, audio/subtitle selection and a different-film control on official NuvioTV",
                 "only then consider a reusable Brain/Core provenance propagation repair, materialized and independently validated before any provider publication",
+            ],
+        )
+
+    if native_hls_ready_identity_debt:
+        lane = official_tv.get("requestType")
+        if lane == "movie":
+            return RoutingDecision(
+                mode="probe",
+                reason="official Android TV decoded an HLS movie reader stage but the provider-owned film title is still independently unverified; READY and a similar runtime do not establish the requested film",
+                target_layer="unknown",
+                strategy="verify_provider_owned_movie_title_runtime_provenance",
+                prior_confidence=0.93,
+                requires_llm=False,
+                allowed_mutations=[],
+                next_actions=[
+                    "extract the actual provider-owned catalogue title and year from the fetched work, independent of the TMDB input label",
+                    "join that identity to the exact selected native stream; a generic player or 720p label does not identify a movie",
+                    "compare full decoded runtime against independently obtained reference within existing 10/20 percent duration tolerance",
+                    "verify the correct moving movie scenes and selectable audio/subtitle tracks on official NuvioTV before native certification",
+                    "keep all provider/manifest mutation authority disabled until one representative and sibling pass independent non-regression",
+                ],
+            )
+        return RoutingDecision(
+            mode="probe",
+            reason="official Android TV reached a READY HLS reader for a TV/anime work, but independent provider-owned title and exact season/episode coordinates remain unverified; another extractor mutation would target the wrong stage",
+            target_layer="unknown",
+            strategy="verify_provider_owned_episode_season_coordinates",
+            prior_confidence=0.94,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "recover the real provider-owned episode title, season and episode from the fetched catalogue/detail source, not TMDB request labels",
+                "prove those exact provider-owned coordinates select the same terminal native HLS stream while preserving referer/cookies",
+                "compare a different episode and another sibling provider in the same causal family; a shared 1500s player runtime is not episode identity",
+                "verify moving decoded scenes, correct language and selectable audio/subtitle UI on the official TV client",
+                "retain observed READY/HLS player evidence as PARTIAL diagnostic debt, not repair success or full native certification",
             ],
         )
 
