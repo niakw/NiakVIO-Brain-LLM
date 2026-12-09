@@ -61,6 +61,7 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
     elif (row.get("nativeReaderStage") == "hls_ready_identity_unverified"
           and row.get("appSelected") is True
           and row.get("nativeExtractionPositiveObserved") is True
+          and row.get("nativeExtractionZeroObserved") is not True
           and "ready" in (row.get("playerStates") or [])):
         # Correct reader-stage classification is evidence-routing only:
         # identity, timeline, audio selection and publication remain unproven.
