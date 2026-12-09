@@ -156,6 +156,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
             or (row.get("nativeExtractionPositiveObserved") is True
                 and bool(row.get("playerFailureClasses")))
             or _official_movie_title_debt(row)
+            or _official_hls_ready_identity_debt(row)
         )
         unresolved_fetch = (
             row.get("appSelected") is True
