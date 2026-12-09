@@ -1,21 +1,20 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "0e2a419f4875274bc0cc9c0c77064e8f47380a9e",
-  "reason": "2026-12-09 current validated Brain 44d00cfc and 52-source portfolio evidence: re-synthesize deterministic and Qwen2.5Coder3B guidance across the exact current 11-provider Repair cohort with 28 attested and 24 unresolved source families, persistent negative memory, identity-fail-closed. Prior unpinned guidance was started against obsolete Brain a2c1 and its output must not cross this source pin. No paid inference, no false verified media, no provider mutation from a GitHub HTTP 200.",
+  "niakvio_sha": "e78b05b2cd64108cc066e3d68e064db2ae729875",
+  "reason": "2026-12-09 restore actual Qwen2.5Coder3B guidance into Fast Repair: prior guidance was pinned to obsolete NiakVIO 0e2a419f and Brain 44d00cfc, but validated Brain pin in current NiakVIO is f4147a98. Re-synthesize bounded provider-specific executable experiment guidance for exact current ten-provider Repair cohort with persistent negatives and source-pin. No provider JS changes, no publication or playback authority, no private request material; do not lower identity or official NuvioTV proof.",
   "requested_repair_queue": [
     "67movies",
+    "corsflix",
+    "frenchstream",
+    "primewire",
+    "nakios",
+    "shuttletv",
+    "moiflix",
     "anikototv",
     "anime-sama",
-    "corsflix",
-    "french-anime",
-    "french-manga",
-    "frenchstream",
-    "moiflix",
-    "nakios",
-    "primewire",
-    "shuttletv"
+    "french-anime"
   ],
-  "retry": 99,
+  "retry": 100,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
