@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "b64287f4dee15cc35a424d60eebfc4694b4a7187",
-  "reason": "Revalidate source-pinned, bounded Qwen2.5Coder3B guidance on current NiakVIO Brain code after new executed-child context, source-owned request recipes, title/episode identity and budget-incomplete Repair-to-Learning handoff corrections. Ten-provider family cohort is already executing; advisor must supply independent negative-memory-aware executable hypotheses (not status-only plans), no FORCE, no raw request/cookie/token data, no media playback/publication authority. Previous guidance source f99d5cc7 is semantically stale.",
+  "niakvio_sha": "89042c77861e6da20b2744aa4994bbdb5809cc8d",
+  "reason": "Revalidate ten-provider Qwen2.5Coder3B guidance on current NiakVIO SHA after semantic common Brain observed-request repair: episode and season numeric collision on S01E01 generated wrong E02 for S02E05, and numeric S00 lost by falsy fixture normalization. Independent TestBench 48368814375 old-red/new-green success. Previous running 48367220248 source b64287 is now semantically stale. Preserve negative memories, four manifests, no FORCE, no external cookies/URL signing, no playback/publication authority.",
   "requested_repair_queue": [
     "67movies",
     "corsflix",
@@ -14,7 +14,7 @@
     "anime-sama",
     "french-anime"
   ],
-  "retry": 103,
+  "retry": 104,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
