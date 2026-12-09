@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "f99d5cc71f4219145f3c277972b399f97465794c",
-  "reason": "Re-pin bounded ten-provider Qwen2.5Coder3B guidance to NiakVIO f99d5cc7 (code 40ac869d), following independent TestBench 48357395896 old-red/new-green: previously imported public request templates had unrelated assistance/documentation origin contamination. The earlier 23190186 guidance source is now incompatible with validated runtime bytes. Continue controlled family diagnosis and negative-memory-aware provider-layer proposals only; no FORCE default, no secrets, signed media, publication or native playback claims.",
+  "niakvio_sha": "b64287f4dee15cc35a424d60eebfc4694b4a7187",
+  "reason": "Revalidate source-pinned, bounded Qwen2.5Coder3B guidance on current NiakVIO Brain code after new executed-child context, source-owned request recipes, title/episode identity and budget-incomplete Repair-to-Learning handoff corrections. Ten-provider family cohort is already executing; advisor must supply independent negative-memory-aware executable hypotheses (not status-only plans), no FORCE, no raw request/cookie/token data, no media playback/publication authority. Previous guidance source f99d5cc7 is semantically stale.",
   "requested_repair_queue": [
     "67movies",
     "corsflix",
@@ -14,7 +14,7 @@
     "anime-sama",
     "french-anime"
   ],
-  "retry": 102,
+  "retry": 103,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
