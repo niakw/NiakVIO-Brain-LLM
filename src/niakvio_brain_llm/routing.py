@@ -784,6 +784,13 @@ def route_request(
     # status, path kind and response prefix. These are transient PluginRuntime
     # hints, not a parsed response or evidence that this provider owned the
     # request. Prefer this bounded diagnostic over flat HTTP-class guesses.
+    raw_tv_http_classes = official_tv.get("nativeRuntimeUnattributedHttpClasses")
+    tv_observed_classes = (
+        set(raw_tv_http_classes)
+        if isinstance(raw_tv_http_classes, list)
+        and all(isinstance(value, str) for value in raw_tv_http_classes)
+        else set()
+    )
     raw_tv_hint_pairs = official_tv.get("nativeRuntimeResponseHintPairs")
     if not isinstance(raw_tv_hint_pairs, list):
         raw_tv_hint_pairs = []
@@ -815,14 +822,13 @@ def route_request(
         and not official_tv.get("quickJsErrors")
         and official_tv.get("tvPromiseControl") == "bridge_ok"
         and set(official_tv.get("nativeRuntimeUnattributedPhases") or []) == {"fetch_status"}
-        and set(official_tv.get("nativeRuntimeUnattributedHttpClasses") or []) in (
-            {"2xx"}, {"2xx", "4xx"}
-        )
+        and tv_observed_classes in ({"2xx"}, {"2xx", "4xx"})
         and tv_hint_pairs
+        and all(pair["httpClass"] in tv_observed_classes for pair in tv_hint_pairs)
         and any(pair["resourceKindHint"] != "unknown"
                 or pair["responseShapeHint"] != "unknown" for pair in tv_hint_pairs)
     ):
-        mixed_http = any(pair["httpClass"] == "4xx" for pair in tv_hint_pairs)
+        mixed_http = "4xx" in tv_observed_classes
         return RoutingDecision(
             mode="llm_diagnose",
             reason=(
