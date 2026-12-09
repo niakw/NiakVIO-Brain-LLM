@@ -188,17 +188,33 @@ def build(
         for possible_provider, possible_fixture in groups[signature]:
             candidate = request_builder(checkout, possible_provider)
             candidate.advisor_only = True
+            # request_from_checkout returns up to four observations of a
+            # provider. Never route a group with the strongest *other work*:
+            # that previously misdiagnosed both official movie positives as
+            # an unrelated client's generic zero. Keep non-TV historical
+            # context but pin TV rows to exactly the selected source/run/work.
+            scoped = [
+                obs for obs in (candidate.observations or [])
+                if isinstance(obs, dict) and (
+                    obs.get("source") != "official-android-tv-emulator"
+                    or (
+                        isinstance(obs.get("value"), dict)
+                        and obs["value"].get("sourceRunId") == run_id
+                        and obs["value"].get("fixture") == possible_fixture
+                        and obs["value"].get("historicalOnly") is True
+                        and all(obs["value"].get(flag) is False for flag in (
+                            "proofAuthority", "publicationAuthority",
+                            "nativePlaybackAuthority", "providerMutationAuthority",
+                        ))
+                    )
+                )
+            ]
             observed = any(
-                isinstance(obs, dict)
-                and obs.get("source") == "official-android-tv-emulator"
-                and isinstance(obs.get("value"), dict)
-                and obs["value"].get("sourceRunId") == run_id
-                and obs["value"].get("fixture") == possible_fixture
-                and obs["value"].get("historicalOnly") is True
-                and obs["value"].get("providerMutationAuthority") is False
-                for obs in (candidate.observations or [])
+                obs.get("source") == "official-android-tv-emulator"
+                for obs in scoped
             )
             if observed:
+                candidate.observations = scoped
                 request = candidate
                 provider, fixture = possible_provider, possible_fixture
                 break

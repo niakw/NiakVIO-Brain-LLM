@@ -157,6 +157,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
                 and bool(row.get("playerFailureClasses")))
             or _official_movie_title_debt(row)
             or _official_hls_ready_identity_debt(row)
+            or _official_native_positive_movie_stage_debt(row) != "none"
         )
         unresolved_fetch = (
             row.get("appSelected") is True
@@ -175,6 +176,40 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
         if rank > best_rank:
             best, best_rank = row, rank
     return best
+
+
+def _official_native_positive_movie_stage_debt(row: dict[str, Any]) -> str:
+    """Return one negative movie-stage enum only from exact-source TV memory."""
+    if not isinstance(row, dict):
+        return "none"
+    stage = row.get("nativeMoviePositiveStageDebt")
+    if not (
+        stage in {"ready_identity_conflict", "short_media_unjoined"}
+        and row.get("source") == "official-android-tv-emulator"
+        and row.get("client") == "tv"
+        and row.get("historicalOnly") is True
+        and row.get("requestType") == "movie"
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and type(row.get("nativeExtractionReturnedCount")) is int
+        and row["nativeExtractionReturnedCount"] > 0
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{40}", str(row.get("sourceNiakvioSha") or "")))
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{64}", str(row.get("providerArtifactSha256") or "")))
+        and str(row.get("sourceRunId") or "").isdigit()
+        and all(row.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+    ):
+        return "none"
+    if stage == "ready_identity_conflict" and "ready" not in (row.get("playerStates") or []):
+        return "none"
+    if stage == "short_media_unjoined" and "short_media" not in (row.get("playerStates") or []):
+        return "none"
+    return stage
 
 
 def _official_movie_title_debt(row: dict[str, Any]) -> bool:
@@ -262,11 +297,14 @@ def route_request(
     official_tv = _official_android_tv_diagnostic(request)
     native_movie_debt = _official_movie_title_debt(official_tv)
     native_hls_ready_identity_debt = _official_hls_ready_identity_debt(official_tv)
+    native_positive_movie_debt = _official_native_positive_movie_stage_debt(official_tv)
     # FULL OK in a historical census can describe extraction, not content
     # identity. A pinned negative proof debt deserves one non-mutating
     # discriminator, even when the old catalogue status was FULL OK.
     if (status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}
-            and not native_movie_debt and not native_hls_ready_identity_debt):        return RoutingDecision(
+            and not native_movie_debt and not native_hls_ready_identity_debt
+            and native_positive_movie_debt == "none"):
+        return RoutingDecision(
             mode="skip",
             reason="current provider state does not require repair reasoning",
             target_layer=layer,
@@ -371,6 +409,42 @@ def route_request(
                 "distinguish a missing script from a redirect, page template, domain retirement or unimplemented source route before selecting a family Bloc",
                 "never authorize a provider patch from a 404/410 alone; require an independently validated family representative",
                 "only promote a generated Core or family candidate after exact-byte NuvioTV episode decode, audio tracks and sibling non-regression",
+            ],
+        )
+
+    # A provider-owned native movie stream is not a correct movie. These two
+    # actual official-player stages require different *read-only* next probes.
+    # Never infer the requested title from TMDB input labels or READY.
+    if native_positive_movie_debt == "ready_identity_conflict":
+        return RoutingDecision(
+            mode="probe",
+            reason="official NuvioTV returned a native movie stream and READY but independently contradicted the requested provider-owned film title; identity is unresolved",
+            target_layer="unknown",
+            strategy="reconcile_native_ready_conflicting_movie_identity",
+            prior_confidence=0.94,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "recover the real provider-owned catalogue/detail title and release year independent of the TMDB input",
+                "trace the exact selected native stream back to the retrieved provider-owned work; retain explicit wrong-title contradiction",
+                "compare independently measured player runtime and moving decoded frames against the requested film",
+                "replay a different movie and compatible sibling on official TV before any reusable fix or catalogue promotion",
+            ],
+        )
+    if native_positive_movie_debt == "short_media_unjoined":
+        return RoutingDecision(
+            mode="probe",
+            reason="official NuvioTV returned a movie stream but the production player reached short_media and no exact Node/native final-media join; this is not validated playback",
+            target_layer="client",
+            strategy="trace_native_short_movie_stream_and_provenance",
+            prior_confidence=0.93,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "inspect the official production player short_media cause, decoded runtime and terminal media segment receipts",
+                "compare original source-pinned Node and native final-media identity in a private oracle without exposing URL or signed headers",
+                "independently verify provider-owned title/year and repeat with a second film and a causally compatible provider",
+                "do not classify a short trailer or title mismatch as a correct movie or a successful provider repair",
             ],
         )
 

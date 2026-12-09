@@ -799,6 +799,51 @@ def _provider_retest_history_observations(
     return output
 
 
+def _source_pinned_movie_positive_stage_debt(row: dict[str, Any], lane: str) -> str:
+    """Bounded stage-only receipt for a verified positive official movie route.
+
+    A source-owned positive extraction can coexist with a false movie title or
+    short trailer. Keep those different *negative debts* in source-pinned
+    memory, never certify them or copy titles, tokens, URLs or player media.
+    """
+    if not (
+        lane == "movie"
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and type(row.get("nativeExtractionReturnedCount")) is int
+        and 0 < row["nativeExtractionReturnedCount"] <= 10000
+    ):
+        return "none"
+    tasks = row.get("nativeProofDebtTasks")
+    if not isinstance(tasks, list):
+        return "none"
+    states = row.get("playerStates") or []
+    candidates: set[str] = set()
+    for task in tasks[:8]:
+        if not isinstance(task, dict):
+            continue
+        if not (
+            task.get("kind") == "missing_media_identity_or_transport_proof"
+            and task.get("causalHypothesisStatus") == "unproven"
+            and task.get("peerFixture") in ("", None)
+            and all(task.get(flag) is False for flag in (
+                "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+                "providerMutationAuthority", "providerJsMutationAllowed",
+                "rawAddressRetained",
+            ))
+        ):
+            continue
+        if ("ready" in states and task.get("blockedStage") == "conflicting_evidence"
+                and task.get("nextEvidenceTool") == "identity_provenance_reconciliation"):
+            candidates.add("ready_identity_conflict")
+        elif ("short_media" in states
+              and task.get("blockedStage") == "node_native_stream_hash_unmatched"
+              and task.get("nextEvidenceTool") == "node_native_final_media_receipt"):
+            candidates.add("short_media_unjoined")
+    return next(iter(candidates)) if len(candidates) == 1 else "none"
+
+
 def _source_pinned_movie_title_debt(row: dict[str, Any], lane: str) -> dict[str, Any] | None:
     """A narrow, non-promoting projection of NiakVIO's verified negative memory.
 
@@ -1159,6 +1204,7 @@ def _provider_android_tv_emulator_observations(
                 else "not_observed"
             ),
             "nativeMovieTitleDebt": _source_pinned_movie_title_debt(row, lane),
+            "nativeMoviePositiveStageDebt": _source_pinned_movie_positive_stage_debt(row, lane),
             "readerEvidenceComplete": row.get("readerEvidenceComplete") is True,
             "historicalOnly": True,
             "proofAuthority": False,
@@ -1186,6 +1232,7 @@ def _provider_android_tv_emulator_observations(
             tuple(row.get("playerFailureClasses") or []),
             tuple(row.get("nativeHlsTopologyPatterns") or []),
             bool(row.get("nativeMovieTitleDebt")),
+            row.get("nativeMoviePositiveStageDebt") or "none",
             row.get("nativeHardTimeoutObserved") is True,
             row.get("nativeExtractionPositiveObserved") is True,
             row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True,
@@ -1195,7 +1242,11 @@ def _provider_android_tv_emulator_observations(
     seen: set[tuple[Any, ...]] = set()
     # Do not let four historical low-signal siblings hide an exact positive
     # extraction with unproven movie identity. Still retain distinct families.
-    ordered = sorted(results, key=lambda row: bool(row.get("nativeMovieTitleDebt")), reverse=True)
+    ordered = sorted(results, key=lambda row: (
+        bool(row.get("nativeMovieTitleDebt")),
+        row.get("nativeMoviePositiveStageDebt") != "none",
+        row.get("nativeExtractionPositiveObserved") is True,
+    ), reverse=True)
     for row in ordered:
         key = signature(row)
         if key in seen:
