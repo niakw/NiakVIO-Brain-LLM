@@ -38,7 +38,7 @@ class NativeResponseHintChainTests(unittest.TestCase):
                 "nativeExtractionZeroObserved": True,
                 "nativeExtractionPositiveObserved": False,
                 "nativeRuntimeUnattributedPhases": ["fetch_status"],
-                "nativeRuntimeUnattributedHttpClasses": ["2xx", "4xx"],
+                "nativeRuntimeUnattributedHttpClasses": ["2xx"],
                 "nativeRuntimeResponseHintPairs": pairs,
                 "readerEvidenceComplete": True,
                 "proofAuthority": False,
@@ -75,7 +75,9 @@ class NativeResponseHintChainTests(unittest.TestCase):
         )
         other = {"httpClass": "4xx", "resourceKindHint": "player_path_hint",
                  "responseShapeHint": "empty_body"}
-        mixed = self.observe(self.ledger([pair, other]))
+        mixed_ledger = self.ledger([pair, other])
+        mixed_ledger["rows"][0]["nativeRuntimeUnattributedHttpClasses"] = ["2xx", "4xx"]
+        mixed = self.observe(mixed_ledger)
         self.assertEqual(mixed[0]["nativeRuntimeResponseHintPairs"], [pair, other])
         decision = self.route(mixed[0])
         self.assertEqual(
