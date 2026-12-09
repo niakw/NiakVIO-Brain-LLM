@@ -31,7 +31,7 @@ _MAX_DIAGNOSTIC_REPRESENTATIVES = 12
 _DIAGNOSTIC_PRIORITY = (
     "script_html_2xx", "script_http_missing",
     "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
-    "player_video_unverified", "player_error",
+    "reader_ready_identity_pending", "player_video_unverified", "player_error",
     "native_hard_timeout", "promise_delivery_gap",
     "native_runtime_unattributed", "extraction_zero", "app_not_selected", "other",
 )
@@ -58,6 +58,13 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
         row.get("nativeHlsTopologyPatterns") or []
     ):
         shape = "hls_nested_multivariant"
+    elif (row.get("nativeReaderStage") == "hls_ready_identity_unverified"
+          and row.get("appSelected") is True
+          and row.get("nativeExtractionPositiveObserved") is True
+          and "ready" in (row.get("playerStates") or [])):
+        # Correct reader-stage classification is evidence-routing only:
+        # identity, timeline, audio selection and publication remain unproven.
+        shape = "reader_ready_identity_pending"
     elif row.get("playerVideoFormatUnverified") is True:
         shape = "player_video_unverified"
     elif isinstance(row.get("playerFailureClasses"), list) and any(
