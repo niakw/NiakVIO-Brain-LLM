@@ -1118,6 +1118,20 @@ def _provider_android_tv_emulator_observations(
                 if type(v) is int and 400 <= v <= 599
             }),
             "playerStates": states,
+            # An independently captured official player READY + HLS media-child
+            # is a reader-stage receipt only. Its work title/S/E can remain
+            # UNKNOWN, and incomplete audio-UI/visual evidence is not promoted.
+            # The upstream ledger has already been checked against the exact
+            # provider bundle SHA, native source commit and scoped fixture.
+            "nativeReaderStage": (
+                "hls_ready_identity_unverified"
+                if row.get("nativeReaderStage") == "hls_ready_identity_unverified"
+                and row.get("appSelected") is True
+                and row.get("nativeExtractionPositiveObserved") is True
+                and row.get("nativeExtractionZeroObserved") is not True
+                and "ready" in states
+                else "not_observed"
+            ),
             "nativeMovieTitleDebt": _source_pinned_movie_title_debt(row, lane),
             "readerEvidenceComplete": row.get("readerEvidenceComplete") is True,
             "historicalOnly": True,
