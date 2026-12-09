@@ -784,15 +784,21 @@ def route_request(
     # status, path kind and response prefix. These are transient PluginRuntime
     # hints, not a parsed response or evidence that this provider owned the
     # request. Prefer this bounded diagnostic over flat HTTP-class guesses.
+    raw_tv_hint_pairs = official_tv.get("nativeRuntimeResponseHintPairs")
+    if not isinstance(raw_tv_hint_pairs, list):
+        raw_tv_hint_pairs = []
     tv_hint_pairs = [
-        pair for pair in (official_tv.get("nativeRuntimeResponseHintPairs") or [])[:12]
+        pair for pair in raw_tv_hint_pairs[:12]
         if isinstance(pair, dict)
+        and isinstance(pair.get("httpClass"), str)
         and pair.get("httpClass") in {"2xx", "4xx"}
+        and isinstance(pair.get("resourceKindHint"), str)
         and pair.get("resourceKindHint") in {
             "unknown", "hls_manifest", "dash_manifest", "episode_script",
             "javascript_asset", "search_path_hint", "episode_path_hint",
             "player_path_hint",
         }
+        and isinstance(pair.get("responseShapeHint"), str)
         and pair.get("responseShapeHint") in {
             "unknown", "empty_body", "hls_prefix", "xml_prefix",
             "html_prefix", "json_object_prefix", "json_array_prefix",
@@ -809,6 +815,9 @@ def route_request(
         and not official_tv.get("quickJsErrors")
         and official_tv.get("tvPromiseControl") == "bridge_ok"
         and set(official_tv.get("nativeRuntimeUnattributedPhases") or []) == {"fetch_status"}
+        and set(official_tv.get("nativeRuntimeUnattributedHttpClasses") or []) in (
+            {"2xx"}, {"2xx", "4xx"}
+        )
         and tv_hint_pairs
         and any(pair["resourceKindHint"] != "unknown"
                 or pair["responseShapeHint"] != "unknown" for pair in tv_hint_pairs)
