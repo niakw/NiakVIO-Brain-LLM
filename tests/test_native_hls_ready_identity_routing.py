@@ -28,7 +28,7 @@ class SourcePinnedReadyIdentityDebtTests(unittest.TestCase):
     source_sha = "a" * 40
     digest = "b" * 64
     client_sha = "c" * 40
-    run = "48239911961"
+    native_run_id = "48239911961"
 
     @staticmethod
     def scope(lane: str):
@@ -53,7 +53,7 @@ class SourcePinnedReadyIdentityDebtTests(unittest.TestCase):
                 "sourceNiakvioSha": self.source_sha,
                 "providerArtifactSha256": self.digest,
                 "officialClientSha": self.client_sha,
-                "nativeRunId": self.run,
+                "nativeRunId": self.native_run_id,
                 "appSelected": True,
                 "nativeExtractionPositiveObserved": True,
                 "nativeExtractionZeroObserved": False,
@@ -90,7 +90,7 @@ class SourcePinnedReadyIdentityDebtTests(unittest.TestCase):
         self.assertEqual(len(observed), 1)
         row = observed[0]
         self.assertEqual(row["nativeReaderStage"], "hls_ready_identity_unverified")
-        self.assertEqual(row["sourceRunId"], self.run)
+        self.assertEqual(row["sourceRunId"], self.native_run_id)
         decision = self.route(row, "anime")
         self.assertEqual(decision.mode, "probe")
         self.assertEqual(decision.target_layer, "unknown")
@@ -190,7 +190,7 @@ class SourcePinnedReadyIdentityDebtTests(unittest.TestCase):
         only = self.get(ledger, "anime")
         self.assertEqual(len(only), 1)
         self.assertEqual(only[0]["fixture"], self.scope("anime"))
-        self.assertEqual(only[0]["sourceRunId"], self.run)
+        self.assertEqual(only[0]["sourceRunId"], self.native_run_id)
 
 
 if __name__ == "__main__":
