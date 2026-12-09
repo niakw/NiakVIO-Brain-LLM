@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "e78b05b2cd64108cc066e3d68e064db2ae729875",
-  "reason": "2026-12-09 restore actual Qwen2.5Coder3B guidance into Fast Repair: prior guidance was pinned to obsolete NiakVIO 0e2a419f and Brain 44d00cfc, but validated Brain pin in current NiakVIO is f4147a98. Re-synthesize bounded provider-specific executable experiment guidance for exact current ten-provider Repair cohort with persistent negatives and source-pin. No provider JS changes, no publication or playback authority, no private request material; do not lower identity or official NuvioTV proof.",
+  "niakvio_sha": "231901865bca6a9f25589855e18bbff3777ef28d",
+  "reason": "Re-pin ten-provider Qwen2.5Coder3B guidance to NiakVIO 23190186 after tested common search-card identity fix; previous e78b05 guidance source changed globally in the generator and cannot safely be imported by Repair. Independent old-RED/new-GREEN TestBench 48355278452 and Provider Non-Regression 48355090432 passed. Preserve validated Brain f4147a98, negative experiments and strict identity/nonpublication; no privacy-bearing content, provider bytes or production manifests.",
   "requested_repair_queue": [
     "67movies",
     "corsflix",
@@ -14,7 +14,7 @@
     "anime-sama",
     "french-anime"
   ],
-  "retry": 100,
+  "retry": 101,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
