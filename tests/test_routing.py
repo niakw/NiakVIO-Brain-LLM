@@ -147,6 +147,74 @@ class RoutingTests(unittest.TestCase):
                     "discriminate_missing_episode_script_resource",
                 )
 
+    def test_real_native_2xx_and_mixed_4xx_zeros_require_different_causal_probes(self):
+        # Actual sanitized shapes: Papadustream (2xx), Zone-Streaming (2xx,
+        # 4xx). Neither completed QuickJS zero identifies the failed stage.
+        base = {
+            "source": "official-android-tv-emulator", "client": "tv",
+            "historicalOnly": True, "appSelected": True,
+            "readerEvidenceComplete": True,
+            "nativeExtractionZeroObserved": True,
+            "nativeExtractionPositiveObserved": False,
+            "nativeRuntimeUnattributedPhases": ["fetch_status"],
+            "nativeRuntimeUnattributedHttpClasses": ["2xx"],
+            "quickJsPhases": ["call", "result"], "quickJsReturned": 0,
+            "quickJsErrors": [], "tvPromiseControl": "bridge_ok",
+            "proofAuthority": False, "publicationAuthority": False,
+            "nativePlaybackAuthority": False, "providerMutationAuthority": False,
+        }
+
+        def decide(provider, row):
+            return route_request(RepairRequest(
+                provider_id=provider, status="PROOF REFRESH REQUIRED",
+                failure_class="media_extraction_gap",
+                allowed_mutations=["provider_patch", "provider_bloc"],
+                observations=[{
+                    "source": "official-android-tv-emulator", "value": row,
+                }],
+            ))
+
+        papada = decide("papadustream", base)
+        zone = decide("zone-streaming", {
+            **base, "nativeRuntimeUnattributedHttpClasses": ["2xx", "4xx"],
+        })
+        self.assertEqual(papada.strategy, "discriminate_native_2xx_only_zero_by_response_shape")
+        self.assertEqual(zone.strategy, "discriminate_native_mixed_http_zero_by_request_stage")
+        self.assertNotEqual(papada.strategy, zone.strategy)
+        for actual in (papada, zone):
+            self.assertEqual(actual.mode, "llm_diagnose")
+            self.assertEqual(actual.target_layer, "unknown")
+            self.assertTrue(actual.requires_llm)
+            self.assertEqual(actual.allowed_mutations, [])
+            self.assertTrue(any("exact provider bytes" in a for a in actual.next_actions))
+            self.assertTrue(any("response-shape enums" in a for a in actual.next_actions))
+            self.assertTrue(any("non-regression" in a for a in actual.next_actions))
+
+        # Incomplete, forged, contradictory or more strongly classified traces
+        # must not accidentally acquire this read-only diagnostic family.
+        for change in (
+            {"appSelected": False},
+            {"historicalOnly": False},
+            {"readerEvidenceComplete": False},
+            {"nativeExtractionZeroObserved": False},
+            {"nativeExtractionPositiveObserved": True},
+            {"quickJsPhases": ["call"]},
+            {"quickJsReturned": 1},
+            {"quickJsErrors": ["execution_error"]},
+            {"tvPromiseControl": "promise_delivery_gap"},
+            {"nativeRuntimeUnattributedPhases": ["fetch_status", "fetch_error"]},
+            {"nativeRuntimeUnattributedHttpClasses": ["2xx", "5xx"]},
+            {"nativeRuntimeUnattributedHttpClasses": ["4xx"]},
+            {"proofAuthority": True},
+            {"providerMutationAuthority": True},
+        ):
+            with self.subTest(change=change):
+                other = decide("papadustream", {**base, **change})
+                self.assertNotIn(other.strategy, {
+                    "discriminate_native_2xx_only_zero_by_response_shape",
+                    "discriminate_native_mixed_http_zero_by_request_stage",
+                })
+
     def test_official_tv_hard_timeout_is_not_generic_provider_replay(self):
         value = {
             "source": "official-android-tv-emulator", "client": "tv",
