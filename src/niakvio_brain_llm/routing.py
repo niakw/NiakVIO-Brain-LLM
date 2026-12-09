@@ -130,7 +130,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
     gains mutation, playback or publication authority.
     """
     best: dict[str, Any] = {}
-    best_rank = (-1, -1, -1, -1)
+    best_rank = (-1, -1, -1, -1, -1)
     for observation in request.observations or []:
         if not isinstance(observation, dict) or _canon(observation.get("source")) != "official-android-tv-emulator":
             continue
@@ -168,6 +168,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
         rank = (
             int(source_specific),
             int(unresolved_fetch),
+            int(bool(row.get("nativeRuntimeResponseHintPairs"))),
             int("call" in phases and "result" in phases),
             int(row.get("nativeExtractionZeroObserved") is True),
         )
@@ -776,6 +777,68 @@ def route_request(
                 "do not mutate provider JS until an independently corroborated provider-local cause is observed",
                 "change Core/client/transport Bloc only after the causal owner is proven and run one same-work native replay",
                 "require correct episode identity, HLS child/segment and decoded video/audio before granting FULL OK",
+            ],
+        )
+
+    # A future official replay can now preserve *same-request* enum-only
+    # status, path kind and response prefix. These are transient PluginRuntime
+    # hints, not a parsed response or evidence that this provider owned the
+    # request. Prefer this bounded diagnostic over flat HTTP-class guesses.
+    tv_hint_pairs = [
+        pair for pair in (official_tv.get("nativeRuntimeResponseHintPairs") or [])[:12]
+        if isinstance(pair, dict)
+        and pair.get("httpClass") in {"2xx", "4xx"}
+        and pair.get("resourceKindHint") in {
+            "unknown", "hls_manifest", "dash_manifest", "episode_script",
+            "javascript_asset", "search_path_hint", "episode_path_hint",
+            "player_path_hint",
+        }
+        and pair.get("responseShapeHint") in {
+            "unknown", "empty_body", "hls_prefix", "xml_prefix",
+            "html_prefix", "json_object_prefix", "json_array_prefix",
+            "javascript_prefix",
+        }
+    ]
+    if (
+        official_tv.get("appSelected") is True
+        and official_tv.get("readerEvidenceComplete") is True
+        and official_tv.get("nativeExtractionZeroObserved") is True
+        and official_tv.get("nativeExtractionPositiveObserved") is not True
+        and official_tv.get("quickJsReturned") == 0
+        and {"call", "result"} <= set(official_tv.get("quickJsPhases") or [])
+        and not official_tv.get("quickJsErrors")
+        and official_tv.get("tvPromiseControl") == "bridge_ok"
+        and set(official_tv.get("nativeRuntimeUnattributedPhases") or []) == {"fetch_status"}
+        and tv_hint_pairs
+        and any(pair["resourceKindHint"] != "unknown"
+                or pair["responseShapeHint"] != "unknown" for pair in tv_hint_pairs)
+    ):
+        mixed_http = any(pair["httpClass"] == "4xx" for pair in tv_hint_pairs)
+        return RoutingDecision(
+            mode="llm_diagnose",
+            reason=(
+                "official native QuickJS completed with zero media; a global "
+                "runtime log yielded same-event, enum-only HTTP status, URL "
+                "path kind and response-prefix hints. These do not identify "
+                "the provider-owned request, validate a response body or prove "
+                "a WAF, playable HLS or exact film/episode"
+            ),
+            target_layer="unknown",
+            strategy=(
+                "discriminate_native_mixed_zero_with_response_hints"
+                if mixed_http else
+                "discriminate_native_2xx_zero_with_response_hints"
+            ),
+            prior_confidence=0.86,
+            requires_llm=True,
+            allowed_mutations=[],
+            next_actions=[
+                "retain original fixture, exact provider bytes and source-pinned official client; keep each status, path-kind and response-prefix enum together as one event",
+                "correlate each hint to the actual search/detail/episode/script/player call site through additional read-only source evidence; global PluginRuntime logging never establishes provider ownership",
+                "contrast HTML/JSON/JavaScript/HLS *prefix* against the expected parser and requested work; a prefix is not a full response, identity or decoded media witness",
+                "compare an independent second work and a separate provider family; distinguish HTTP 4xx stage when present without presuming WAF or shared provider defect",
+                "once a provider-owned causal witness exists, require a Brain-generated reusable repair, compilation, rematerialized bytes and same-work official NuvioTV decoder/identity verification",
+                "do not mutate JS, Core, manifest or issue FULL OK from these hints; retain zero publication and playback authority",
             ],
         )
 
