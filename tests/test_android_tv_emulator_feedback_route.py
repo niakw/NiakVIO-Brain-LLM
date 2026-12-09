@@ -170,6 +170,105 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
         for forbidden in ("SECRET", "PRIVATE", "https://", "forged"):
             self.assertNotIn(forbidden, json.dumps(outcome))
 
+    def test_real_native_positive_movie_families_do_not_collapse_to_other(self):
+        # Source-labeled representative cases from actual Android TV run
+        # 48256460354. Ledger items are synthetic, *not* fabricated playback
+        # certifications. Both are positive extraction, with different debts.
+        ledger = self.ledger()
+        base = ledger["rows"][0]
+        ready = {
+            **base, "provider": "papadustream",
+            "fixture": "health-movie-157336", "requestType": "movie",
+            "nativeExtractionZeroObserved": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 1,
+            "nativeReaderStage": "not_observed",
+            "quickJsPhases": ["call", "result"], "quickJsReturned": 1,
+            "nativeHardTimeoutObserved": False, "tvPromiseControl": "bridge_ok",
+            "playerStates": ["ready"], "playerFailureClasses": [],
+            "nativeProofDebtTasks": [{
+                "kind": "missing_media_identity_or_transport_proof",
+                "blockedStage": "conflicting_evidence",
+                "nextEvidenceTool": "identity_provenance_reconciliation",
+            }],
+        }
+        short = {
+            **ready, "fixture": "deadpool-2016",
+            "playerStates": ["short_media"], "playerFailureClasses": ["short_media"],
+            "nativeProofDebtTasks": [{
+                "kind": "missing_media_identity_or_transport_proof",
+                "blockedStage": "node_native_stream_hash_unmatched",
+                "nextEvidenceTool": "node_native_final_media_receipt",
+            }],
+        }
+        zero = {
+            **ready, "fixture": "inception-2010",
+            "nativeExtractionPositiveObserved": False,
+            "nativeExtractionZeroObserved": True,
+            "nativeExtractionReturnedCount": 0, "quickJsReturned": 0,
+            "playerStates": [], "playerFailureClasses": [],
+            "nativeProofDebtTasks": [],
+        }
+        ledger["rows"] = [zero, short, ready]
+        self.assertEqual(script._diagnostic_signature(ready),
+                         "movie:reader_ready_identity_conflict")
+        self.assertEqual(script._diagnostic_signature(short),
+                         "movie:native_extraction_short_media")
+        self.assertEqual(script._diagnostic_signature(zero),
+                         "movie:extraction_zero")
+        seen = []
+
+        def factory(_root, provider):
+            self.assertEqual(provider, "papadustream")
+            return SimpleNamespace(
+                advisor_only=False, observations=[{
+                    "source": "official-android-tv-emulator",
+                    "value": {
+                        "sourceRunId": self.native_run_id,
+                        "fixture": r["fixture"],
+                        "historicalOnly": True,
+                        "providerMutationAuthority": False,
+                    },
+                } for r in ledger["rows"]],
+            )
+
+        def router(request):
+            self.assertTrue(request.advisor_only)
+            seen.append(True)
+            return SimpleNamespace(
+                mode="llm_diagnose", target_layer="unknown",
+                strategy="source_pinned_diagnostic_only",
+                allowed_mutations=["FORGED_PROVIDER_PATCH"],
+            )
+
+        with (
+            patch.object(script, "native_blocking_origin_priority_experiment", return_value={}),
+            patch.object(script, "native_hls_root_receipt_experiment", return_value={}),
+            patch.object(script, "native_hls_receipt_dedupe_experiment", return_value={}),
+        ):
+            plan = script.build(
+                ledger, self.sha, self.native_run_id, checkout="unused",
+                request_builder=factory, router=router,
+            )
+        self.assertEqual(plan["routeCount"], 3)
+        self.assertEqual(len(seen), 3)
+        self.assertEqual([x["diagnosticSignature"] for x in plan["routes"]], [
+            "movie:reader_ready_identity_conflict",
+            "movie:native_extraction_short_media", "movie:extraction_zero",
+        ])
+        self.assertTrue(all(x["providerMutationAuthority"] is False
+                            and x["publicationAuthority"] is False
+                            and x["nativePlaybackAuthority"] is False
+                            and x["modelExecuted"] is False for x in plan["routes"]))
+        self.assertNotIn("FORGED_PROVIDER_PATCH", json.dumps(plan))
+        for bad in (
+            {**ready, "nativeExtractionPositiveObserved": False},
+            {**ready, "appSelected": False},
+            {**ready, "playerStates": []},
+        ):
+            self.assertNotEqual(script._diagnostic_signature(bad),
+                                "movie:reader_ready_identity_conflict")
+
     def test_adapter_drops_malicious_synthetic_control(self):
         rows = _provider_android_tv_emulator_observations(
             self.ledger(), "french-manga",

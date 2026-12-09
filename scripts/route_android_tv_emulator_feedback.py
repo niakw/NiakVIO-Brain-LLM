@@ -31,7 +31,9 @@ _MAX_DIAGNOSTIC_REPRESENTATIVES = 12
 _DIAGNOSTIC_PRIORITY = (
     "script_html_2xx", "script_http_missing",
     "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
-    "reader_ready_identity_pending", "player_video_unverified", "player_error",
+    "reader_ready_identity_pending", "reader_ready_identity_conflict",
+    "native_extraction_short_media", "native_extraction_positive_reader_pending",
+    "player_video_unverified", "player_error",
     "native_hard_timeout", "promise_delivery_gap",
     "native_runtime_unattributed", "extraction_zero", "app_not_selected", "other",
 )
@@ -66,6 +68,30 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
         # Correct reader-stage classification is evidence-routing only:
         # identity, timeline, audio selection and publication remain unproven.
         shape = "reader_ready_identity_pending"
+    elif (row.get("appSelected") is True
+          and row.get("nativeExtractionPositiveObserved") is True
+          and row.get("nativeExtractionZeroObserved") is not True
+          and "ready" in (row.get("playerStates") or [])
+          and any(isinstance(debt, dict)
+                  and debt.get("blockedStage") == "conflicting_evidence"
+                  for debt in (row.get("nativeProofDebtTasks") or [])[:8])):
+        # Actual NuvioTV READY with source title contradiction: preserve
+        # extraction success AND explicit identity conflict as separate facts.
+        # Neither title accuracy nor playback certification is implied.
+        shape = "reader_ready_identity_conflict"
+    elif (row.get("appSelected") is True
+          and row.get("nativeExtractionPositiveObserved") is True
+          and row.get("nativeExtractionZeroObserved") is not True
+          and ("short_media" in (row.get("playerStates") or [])
+               or "short_media" in (row.get("playerFailureClasses") or []))):
+        # A player reached a real native stream but duration/provenance
+        # failed; do not merge this with a READY identity contradiction
+        # or with generic provider zero-stream families.
+        shape = "native_extraction_short_media"
+    elif (row.get("appSelected") is True
+          and row.get("nativeExtractionPositiveObserved") is True
+          and row.get("nativeExtractionZeroObserved") is not True):
+        shape = "native_extraction_positive_reader_pending"
     elif row.get("playerVideoFormatUnverified") is True:
         shape = "player_video_unverified"
     elif isinstance(row.get("playerFailureClasses"), list) and any(
