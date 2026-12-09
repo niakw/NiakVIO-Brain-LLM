@@ -779,6 +779,65 @@ def route_request(
             ],
         )
 
+    # A completed native QuickJS zero and HTTP success are not proof that the
+    # expected catalogue/episode/player resource was returned. Keep the two
+    # observed response-class families separate until the exact request stage
+    # and body shape have been established. These are unattributed runtime
+    # *status* events, not provider-local errors, WAF proof or mutation rights.
+    tv_http_classes = set(official_tv.get("nativeRuntimeUnattributedHttpClasses") or [])
+    tv_runtime_phases = set(official_tv.get("nativeRuntimeUnattributedPhases") or [])
+    tv_quickjs_phases = set(official_tv.get("quickJsPhases") or [])
+    if (
+        official_tv.get("appSelected") is True
+        and official_tv.get("readerEvidenceComplete") is True
+        and official_tv.get("nativeExtractionZeroObserved") is True
+        and official_tv.get("nativeExtractionPositiveObserved") is not True
+        and official_tv.get("quickJsReturned") == 0
+        and {"call", "result"} <= tv_quickjs_phases
+        and not official_tv.get("quickJsErrors")
+        and official_tv.get("tvPromiseControl") == "bridge_ok"
+        and tv_runtime_phases == {"fetch_status"}
+        and tv_http_classes in ({"2xx"}, {"2xx", "4xx"})
+    ):
+        mixed_http = "4xx" in tv_http_classes
+        return RoutingDecision(
+            mode="llm_diagnose",
+            reason=(
+                "official Android TV completed getStreams with zero media and recorded "
+                "both HTTP 2xx and 4xx status events without request-stage attribution; "
+                "the 4xx is not by itself WAF proof or a provider defect"
+                if mixed_http else
+                "official Android TV completed getStreams with zero media despite "
+                "HTTP 2xx status events; successful HTTP alone does not establish "
+                "expected catalogue, episode source, parseable player or media"
+            ),
+            target_layer="unknown",
+            strategy=(
+                "discriminate_native_mixed_http_zero_by_request_stage"
+                if mixed_http else
+                "discriminate_native_2xx_only_zero_by_response_shape"
+            ),
+            prior_confidence=0.88 if mixed_http else 0.86,
+            requires_llm=True,
+            allowed_mutations=[],
+            next_actions=[
+                "preserve each original fixture, exact provider bytes, client and completed QuickJS zero; do not retry an identical profile without new evidence",
+                "collect bounded read-only request-stage and response-shape enums for search, detail, episode, external script, player and terminal media without persisting URLs, cookies, tokens or response bodies",
+                (
+                    "separate 4xx on a missing catalogue path from authentication, "
+                    "transport, challenge and player-stage failure with the native "
+                    "client's actual response context"
+                    if mixed_http else
+                    "distinguish HTML shell, valid catalogue JSON, executable source "
+                    "script, empty parsed results and absent terminal media after "
+                    "a valid 2xx response"
+                ),
+                "compare two distinct works in this source family and a second independent family before reusing a repair strategy; never infer a shared cause from zero streams",
+                "only after a source-owned causal witness, select a Brain-generated reusable candidate and verify compilation, rematerialized bytes and official TV exact-content decoded video/audio",
+                "retain zero provider mutation, playback and publication authority until independent evidence and non-regression establish success",
+            ],
+        )
+
     # An official native QuickJS call without a completed result, explicit
     # extraction count or classified timeout cannot be treated as a provider
     # candidate failure. The app test need not have a separate human Desktop
