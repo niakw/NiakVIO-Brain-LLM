@@ -1,0 +1,90 @@
+{
+  "brainLlmSha": "f4147a98d5841dc9544fffe9a4a0ef851d70f161",
+  "privateContentRetained": false,
+  "proofAuthority": false,
+  "providerCount": 7,
+  "publicationAuthority": false,
+  "rows": [
+    {
+      "abstain": true,
+      "failureClass": "provider_network_zero_result_3",
+      "mutationScopes": [],
+      "ok": true,
+      "providerId": "67movies",
+      "scopeTrace": [],
+      "status": "NO_PROOF"
+    },
+    {
+      "abstain": true,
+      "failureClass": "route_proven_gap",
+      "mutationScopes": [],
+      "ok": false,
+      "providerId": "anime-sama",
+      "scopeTrace": [],
+      "status": "NO_PROOF"
+    },
+    {
+      "abstain": false,
+      "failureClass": "chain_terminal_gap",
+      "mutationScopes": [
+        "provider_bloc"
+      ],
+      "ok": true,
+      "providerId": "corsflix",
+      "scopeTrace": [
+        {
+          "outcome": "selected",
+          "reason": "executable_mutation",
+          "scope": "provider_bloc"
+        }
+      ],
+      "status": "CHAIN_REACHED"
+    },
+    {
+      "abstain": true,
+      "failureClass": "provider_transport_gap",
+      "mutationScopes": [],
+      "ok": true,
+      "providerId": "french-anime",
+      "scopeTrace": [],
+      "status": "NO_PROOF"
+    },
+    {
+      "abstain": true,
+      "failureClass": "provider_network_zero_result_3",
+      "mutationScopes": [],
+      "ok": false,
+      "providerId": "frenchstream",
+      "scopeTrace": [],
+      "status": "NO_PROOF"
+    },
+    {
+      "abstain": false,
+      "failureClass": "route_proven_gap",
+      "mutationScopes": [
+        "provider_bloc"
+      ],
+      "ok": true,
+      "providerId": "moiflix",
+      "scopeTrace": [
+        {
+          "outcome": "selected",
+          "reason": "executable_mutation",
+          "scope": "provider_bloc"
+        }
+      ],
+      "status": "ROUTE_PROVEN"
+    },
+    {
+      "abstain": true,
+      "failureClass": "chain_terminal_gap",
+      "mutationScopes": [],
+      "ok": true,
+      "providerId": "nakios",
+      "scopeTrace": [],
+      "status": "CHAIN_REACHED"
+    }
+  ],
+  "schemaVersion": 1,
+  "sourceNiakvioSha": "f99d5cc71f4219145f3c277972b399f97465794c"
+}

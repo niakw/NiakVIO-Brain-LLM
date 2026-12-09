@@ -1,0 +1,13 @@
+{
+  "brainLlmSha": "f4147a98d5841dc9544fffe9a4a0ef851d70f161",
+  "minConfidence": 0.8,
+  "privateContentRetained": false,
+  "proofAuthority": false,
+  "providerCount": 0,
+  "providerMutationContentRetained": true,
+  "publicationAuthority": false,
+  "rows": [],
+  "sandboxMutationAuthority": true,
+  "schemaVersion": 1,
+  "sourceNiakvioSha": "f99d5cc71f4219145f3c277972b399f97465794c"
+}

@@ -1,0 +1,123 @@
+{
+  "brainLlmSha": "f4147a98d5841dc9544fffe9a4a0ef851d70f161",
+  "directMutationAuthority": false,
+  "minConfidence": 0.8,
+  "privateContentRetained": false,
+  "proofAuthority": false,
+  "providerCount": 4,
+  "publicationAuthority": false,
+  "rawMutationContentRetained": false,
+  "rows": [
+    {
+      "confidence": 0.96,
+      "experiment": {
+        "aliasSearch": true,
+        "documentRequestMining": true,
+        "maxDepth": 3,
+        "maxEmbeds": 10,
+        "maxPages": 10,
+        "maxRecipePasses": 3,
+        "recipePolicy": "current_only",
+        "responseSalvage": true,
+        "roleOrder": [
+          "search",
+          "detail",
+          "player",
+          "episode",
+          "source"
+        ],
+        "routePolicy": "owned_only",
+        "sessionBootstrap": true,
+        "terminalOnly": true
+      },
+      "experimentFingerprint": "f06a8ad480e7d78b7a2bfd60bf3e24f7445d1c058ac6acb8d0ca12fbab471052",
+      "failureClass": "route-proven-gap",
+      "priorOnly": true,
+      "profile": "player_media_extractor_v1",
+      "providerId": "anikototv",
+      "strategy": "proven-request-program-and-terminal-extraction",
+      "targetLayer": "provider"
+    },
+    {
+      "confidence": 0.96,
+      "experiment": {
+        "aliasSearch": true,
+        "documentRequestMining": true,
+        "maxDepth": 3,
+        "maxEmbeds": 10,
+        "maxPages": 10,
+        "maxRecipePasses": 1,
+        "recipePolicy": "current_only",
+        "responseSalvage": true,
+        "roleOrder": [
+          "source"
+        ],
+        "routePolicy": "owned_only",
+        "sessionBootstrap": true,
+        "terminalOnly": true
+      },
+      "experimentFingerprint": "0d564ede4e6e31adf74122393e459b57b49b0185017b52792cf280e511d03d6d",
+      "failureClass": "route-proven-gap",
+      "priorOnly": true,
+      "profile": "provider_origin_failover_v1",
+      "providerId": "anime-sama",
+      "strategy": "provider-owned-origin-header-and-domain-replay",
+      "targetLayer": "provider"
+    },
+    {
+      "confidence": 0.96,
+      "experiment": {
+        "aliasSearch": true,
+        "documentRequestMining": true,
+        "maxDepth": 2,
+        "maxEmbeds": 30,
+        "maxPages": 10,
+        "maxRecipePasses": 3,
+        "recipePolicy": "current_only",
+        "responseSalvage": true,
+        "roleOrder": [
+          "search",
+          "player"
+        ],
+        "routePolicy": "owned_only",
+        "sessionBootstrap": true,
+        "terminalOnly": true
+      },
+      "experimentFingerprint": "d0bdb05d118eda7b38df6d477ec69fb78d6565cc37d899d488701a675f426b7d",
+      "failureClass": "route-proven-gap",
+      "priorOnly": true,
+      "profile": "retained_candidate_replay_v1",
+      "providerId": "moiflix",
+      "strategy": "same-provider-candidate-program-replay",
+      "targetLayer": "provider"
+    },
+    {
+      "confidence": 0.96,
+      "experiment": {
+        "aliasSearch": false,
+        "documentRequestMining": false,
+        "maxDepth": 3,
+        "maxEmbeds": 10,
+        "maxPages": 10,
+        "maxRecipePasses": 1,
+        "recipePolicy": "current_only",
+        "responseSalvage": false,
+        "roleOrder": [
+          "source"
+        ],
+        "routePolicy": "owned_only",
+        "sessionBootstrap": false,
+        "terminalOnly": true
+      },
+      "experimentFingerprint": "711caae5736c51e75e93cb1a4315b533475e00e94d86990eadc455b69746c49d",
+      "failureClass": "chain-terminal-gap",
+      "priorOnly": true,
+      "profile": "provider_origin_failover_v1",
+      "providerId": "primewire",
+      "strategy": "provider-owned-origin-header-and-domain-replay",
+      "targetLayer": "provider"
+    }
+  ],
+  "schemaVersion": 2,
+  "sourceNiakvioSha": "f99d5cc71f4219145f3c277972b399f97465794c"
+}

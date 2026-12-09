@@ -1,0 +1,41 @@
+{
+  "brainLlmSha": "f4147a98d5841dc9544fffe9a4a0ef851d70f161",
+  "complete": true,
+  "completedProviders": [
+    "67movies",
+    "corsflix",
+    "frenchstream",
+    "primewire",
+    "nakios",
+    "shuttletv",
+    "moiflix",
+    "anikototv",
+    "anime-sama",
+    "french-anime"
+  ],
+  "cycle": 1,
+  "pageProviders": [
+    "anime-sama"
+  ],
+  "pageSize": 9,
+  "privateContentRetained": false,
+  "processedCount": 10,
+  "proofAuthority": false,
+  "publicationAuthority": false,
+  "remainingCount": 0,
+  "remainingProviders": [],
+  "requestedProviders": [
+    "67movies",
+    "corsflix",
+    "frenchstream",
+    "primewire",
+    "nakios",
+    "shuttletv",
+    "moiflix",
+    "anikototv",
+    "anime-sama",
+    "french-anime"
+  ],
+  "schemaVersion": 1,
+  "sourceNiakvioSha": "f99d5cc71f4219145f3c277972b399f97465794c"
+}
