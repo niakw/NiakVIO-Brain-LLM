@@ -215,6 +215,82 @@ class RoutingTests(unittest.TestCase):
                     "discriminate_native_mixed_http_zero_by_request_stage",
                 })
 
+    def test_native_response_hint_tuples_route_distinctly_without_provider_authority(self):
+        base = {
+            "source": "official-android-tv-emulator", "client": "tv",
+            "historicalOnly": True, "appSelected": True,
+            "readerEvidenceComplete": True,
+            "nativeExtractionZeroObserved": True,
+            "nativeExtractionPositiveObserved": False,
+            "nativeRuntimeUnattributedPhases": ["fetch_status"],
+            "nativeRuntimeUnattributedHttpClasses": ["2xx", "4xx"],
+            "quickJsPhases": ["call", "result"], "quickJsReturned": 0,
+            "quickJsErrors": [], "tvPromiseControl": "bridge_ok",
+            "proofAuthority": False, "publicationAuthority": False,
+            "nativePlaybackAuthority": False, "providerMutationAuthority": False,
+            "nativeRuntimeResponseHintPairs": [{
+                "httpClass": "2xx", "resourceKindHint": "episode_script",
+                "responseShapeHint": "html_prefix",
+            }],
+        }
+
+        def decide(row):
+            return route_request(RepairRequest(
+                provider_id="papadustream", status="PARTIAL OK",
+                failure_class="media_extraction_gap",
+                allowed_mutations=["provider_patch", "provider_bloc"],
+                observations=[{
+                    "source": "official-android-tv-emulator", "value": row,
+                }],
+            ))
+
+        two = decide(base)
+        mixed = decide({
+            **base, "nativeRuntimeResponseHintPairs": [
+                *base["nativeRuntimeResponseHintPairs"],
+                {"httpClass": "4xx", "resourceKindHint": "player_path_hint",
+                 "responseShapeHint": "empty_body"},
+            ],
+        })
+        self.assertEqual(two.strategy, "discriminate_native_2xx_zero_with_response_hints")
+        self.assertEqual(mixed.strategy, "discriminate_native_mixed_zero_with_response_hints")
+        for actual in (two, mixed):
+            self.assertEqual(actual.mode, "llm_diagnose")
+            self.assertEqual(actual.target_layer, "unknown")
+            self.assertTrue(actual.requires_llm)
+            self.assertEqual(actual.allowed_mutations, [])
+            self.assertTrue(any("global PluginRuntime" in action
+                                for action in actual.next_actions))
+        for change in (
+            {"appSelected": False},
+            {"readerEvidenceComplete": False},
+            {"historicalOnly": False},
+            {"proofAuthority": True},
+            {"providerMutationAuthority": True},
+            {"nativeExtractionZeroObserved": False},
+            {"nativeExtractionPositiveObserved": True},
+            {"quickJsPhases": ["call"]},
+            {"tvPromiseControl": "promise_delivery_gap"},
+            {"nativeRuntimeUnattributedPhases": ["fetch_error"]},
+            {"nativeRuntimeResponseHintPairs": []},
+            {"nativeRuntimeResponseHintPairs": [{
+                "httpClass": "2xx", "resourceKindHint": "unknown",
+                "responseShapeHint": "unknown"}]},
+            {"nativeRuntimeResponseHintPairs": [{
+                "httpClass": "2xx", "resourceKindHint": "https://private.example",
+                "responseShapeHint": "html_prefix"}]},
+        ):
+            with self.subTest(change=change):
+                decision = decide({**base, **change})
+                self.assertNotIn(decision.strategy, {
+                    "discriminate_native_2xx_zero_with_response_hints",
+                    "discriminate_native_mixed_zero_with_response_hints",
+                })
+        # Old ledger rows still choose their original class-only strategy.
+        legacy = decide({**base, "nativeRuntimeResponseHintPairs": []})
+        self.assertEqual(legacy.strategy,
+                         "discriminate_native_mixed_http_zero_by_request_stage")
+
     def test_official_tv_hard_timeout_is_not_generic_provider_replay(self):
         value = {
             "source": "official-android-tv-emulator", "client": "tv",
