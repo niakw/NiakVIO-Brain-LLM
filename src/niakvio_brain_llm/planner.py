@@ -4224,14 +4224,31 @@ class BrainPlanner:
             if block_reason == "executed_negative_memory":
                 raise ValueError("model repeated a candidate blocked by executed negative memory")
 
-        if mutation_policy.get("force_abstain") and not proposal.abstain:
-            raise ValueError("model must abstain under current evidence policy")
-
+        # The model's advisor-only experiment may diagnose Core/client or
+        # UNKNOWN instead of a provider. The prior has already enforced layer
+        # consistency and the mutation validator has already rejected edits
+        # from non-provider layers. Normalize this *non-executable* diagnosis
+        # to an explicit abstention BEFORE the force-abstain policy check:
+        # otherwise real 67movies Qwen output raises "model must abstain",
+        # gets recorded as upstream_model_error and incorrectly schedules a
+        # fallback as if no model had run. Never reclassify provider-layer
+        # forbidden mutations or provider-layer policy violations.
         if proposal.target_layer != "provider" and not proposal.abstain:
             proposal.abstain = True
             proposal.abstain_reason = proposal.abstain_reason or (
                 f"causal layer is {proposal.target_layer}; provider mutation withheld"
             )
+            if request.advisor_only:
+                print(
+                    "FIELD_BRAIN_ADVISOR_NON_PROVIDER_ABSTENTION "
+                    f"provider={request.provider_id} "
+                    f"layer={proposal.target_layer} "
+                    "model_executed=true mutation=false publication=false",
+                    flush=True,
+                )
+
+        if mutation_policy.get("force_abstain") and not proposal.abstain:
+            raise ValueError("model must abstain under current evidence policy")
 
         if mutation_policy.get("force_abstain") and not proposal.abstain_reason:
             proposal.abstain_reason = str(mutation_policy.get("reason") or "insufficient evidence")
