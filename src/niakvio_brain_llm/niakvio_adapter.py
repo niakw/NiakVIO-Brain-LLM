@@ -1057,6 +1057,32 @@ def _provider_android_tv_emulator_observations(
                     "unknown", "1xx", "2xx", "3xx", "4xx", "5xx",
                 }
             ],
+            # Keep same-fetch co-occurrence, not independently merged shape
+            # and path lists. The official PluginRuntime logger is global:
+            # even a source-pinned fixture cannot grant provider ownership.
+            "nativeRuntimeResponseHintPairs": [
+                {
+                    "httpClass": pair["httpClass"],
+                    "resourceKindHint": pair["resourceKindHint"],
+                    "responseShapeHint": pair["responseShapeHint"],
+                }
+                for pair in (row.get("nativeRuntimeResponseHintPairs") or [])[:12]
+                if isinstance(pair, dict)
+                and isinstance(pair.get("httpClass"), str)
+                and pair["httpClass"] in {"unknown", "1xx", "2xx", "3xx", "4xx", "5xx"}
+                and isinstance(pair.get("resourceKindHint"), str)
+                and pair["resourceKindHint"] in {
+                    "unknown", "hls_manifest", "dash_manifest", "episode_script",
+                    "javascript_asset", "search_path_hint", "episode_path_hint",
+                    "player_path_hint",
+                }
+                and isinstance(pair.get("responseShapeHint"), str)
+                and pair["responseShapeHint"] in {
+                    "unknown", "empty_body", "hls_prefix", "xml_prefix",
+                    "html_prefix", "json_object_prefix", "json_array_prefix",
+                    "javascript_prefix",
+                }
+            ],
             "nativeExtractionPositiveObserved": row.get("nativeExtractionPositiveObserved") is True,
             "nativeExtractionReturnedCount": min(10000, max(0, row.get("nativeExtractionReturnedCount")))
                 if type(row.get("nativeExtractionReturnedCount")) is int else 0,
@@ -1151,6 +1177,9 @@ def _provider_android_tv_emulator_observations(
         return (
             tuple(row.get("nativeRuntimeUnattributedCategories") or []),
             tuple(row.get("nativeRuntimeUnattributedPhases") or []),
+            tuple((pair["httpClass"], pair["resourceKindHint"], pair["responseShapeHint"])
+                  for pair in row.get("nativeRuntimeResponseHintPairs") or []
+                  if isinstance(pair, dict)),
             tuple(row.get("quickJsPhases") or []),
             tuple(row.get("quickJsErrors") or []),
             tuple(row.get("nativeSourceScriptShapePatterns") or []),
