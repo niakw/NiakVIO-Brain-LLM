@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "niakvio_sha": "c4da0ea2816bd9daf44c1398237e482a36e6d8ec",
-  "reason": "2026-12-09 portfolio-wide Brain-first re-synthesis after full-cohort Fast Repair 48189566189 yielded zero accepted/zero source progress and rejected outdated external Brain guidance 2a58bd44 against the current validated Brain a2c1ec3d. Evaluate all eleven current Repair providers across movie/tv/anime in bounded Qwen 3B local pages; carry actual native/Retest negative memory and family evidence. Never publish without current-byte compilation, official NuvioTV identity-correct decoded media, audio and non-regression.",
+  "niakvio_sha": "0e2a419f4875274bc0cc9c0c77064e8f47380a9e",
+  "reason": "2026-12-09 current validated Brain 44d00cfc and 52-source portfolio evidence: re-synthesize deterministic and Qwen2.5Coder3B guidance across the exact current 11-provider Repair cohort with 28 attested and 24 unresolved source families, persistent negative memory, identity-fail-closed. Prior unpinned guidance was started against obsolete Brain a2c1 and its output must not cross this source pin. No paid inference, no false verified media, no provider mutation from a GitHub HTTP 200.",
   "requested_repair_queue": [
     "67movies",
     "anikototv",
@@ -15,7 +15,7 @@
     "primewire",
     "shuttletv"
   ],
-  "retry": 98,
+  "retry": 99,
   "require_deterministic_force": false,
   "model_profile": "qwen25-coder-3b"
 }
