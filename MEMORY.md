@@ -1,3 +1,9 @@
+## 2026-12-14 — Reader script frontier lost between Brain Learning and Qwen context
+
+- Live Corsflix Learning #49174017003 persisted (in NiakVIO source) 9 selected-reader script tags lacking src, 0 external fetches, while separate aggregate player-resource counters reported 2 resources. The current Brain-LLM `_safe_network_execution_summary` retained only generic request counts, methods, stages, and response fields, silently dropping all executed script-src/fetch counters before Qwen prompt compaction.
+- Adapter now carries **only bounded, explicitly typed sanitized** script counter fields, plus enum-only `readerScriptFrontier=selected-script-scan-no-src-no-fetch` and `readerScriptResourceAttribution=aggregate-resources-not-proven-in-selected-reader` when the exact strict observed pattern holds. Boolean/malformed counters do not create evidence; tests verify strict counts, PII exclusion, prompt compaction, negative and src-present cases. This is diagnostic context ONLY, with no executable, media, native or publication authority.
+- Requires Brain-LLM CI/security validation and then a separately verified NiakVIO gitlink/pin update before affecting production. No provider repairs certified.
+
 ## 2026-12-09 — Brain identity-pending HLS READY no longer silently skipped on PARTIAL OK
 
 - **Reproduced causal defect:** official NiakVIO NuvioTV Neko-Sama anime and Purstream movie source-pinned diagnostic rows report `nativeReaderStage=hls_ready_identity_unverified`, but Brain adapter previously discarded this receipt, and `route_request` skipped `PARTIAL OK` / healthy anime when there was no movie-only title debt. This lost a real player READY and exact identity-proof debt without proving a source/provider failure.

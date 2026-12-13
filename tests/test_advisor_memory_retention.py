@@ -237,6 +237,95 @@ class AdvisorMemoryRetentionTests(unittest.TestCase):
             json.dumps(compact["provider_context"]["advisor_experiment_history"]),
         )
 
+    def test_real_corsflix_executed_reader_script_counters_survive_compaction(self):
+        # Original Learning #49174017003: 9 tags with no src in scanned
+        # reader documents, 0 JS fetches; aggregate player telemetry still
+        # had 2 src-attribute resources elsewhere. HTTP 200 / a script
+        # elsewhere is not evidence that the executed reader owns that JS.
+        row = {
+            **self.memory_row("d" * 64, profile="external_player_script_request_bootstrap_v1"),
+            "lastOutcome": "executed_inconclusive",
+            "lastReason": "external_script_src_unavailable_at_executed_reader_frontier",
+            "causalExerciseObserved": False,
+            "networkExecutionSummary": {
+                "providerRequestCount": 54,
+                "successfulProviderRequestCount": 53,
+                "successfulPlayerResponseCount": 1,
+                "playerScriptResourceCount": 2,
+                "playerExternalScriptTagsSeenCount": 9,
+                "playerExternalScriptSrcMissingCount": 9,
+                "playerExternalScriptSrcSeenCount": 0,
+                "playerExternalScriptCandidatesEmptyCount": 9,
+                "playerExternalScriptFetchAttemptedCount": 0,
+                "playerExternalScriptCodeAcceptedCount": 0,
+                "rawBody": "NEVER_EXPOSE_PRIVATE_CONTENT",
+                "playerCookie": "NEVER_EXPOSE_COOKIE",
+            },
+            "networkExecutionDelta": {
+                "providerRequestDelta": 0,
+                "successfulProviderRequestDelta": 2,
+                "playerExternalScriptSrcMissingDelta": 9,
+                "playerExternalScriptSrcSeenDelta": 0,
+                "playerExternalScriptFetchAttemptedDelta": 0,
+                "rawEndpoint": "NEVER_EXPOSE_URL",
+            },
+        }
+        projected = _provider_negative_memory({"entries": [row]}, "demo")
+        self.assertEqual(len(projected), 1)
+        summary = projected[0]["networkExecutionSummary"]
+        self.assertEqual(summary["readerScriptFrontier"], "selected-script-scan-no-src-no-fetch")
+        self.assertEqual(
+            summary["readerScriptResourceAttribution"],
+            "aggregate-resources-not-proven-in-selected-reader",
+        )
+        self.assertEqual(summary["playerExternalScriptTagsSeenCount"], 9)
+        self.assertEqual(summary["playerExternalScriptFetchAttemptedCount"], 0)
+        self.assertEqual(projected[0]["networkExecutionDelta"]["playerExternalScriptSrcMissingDelta"], 9)
+        request = RepairRequest(
+            provider_id="demo",
+            failure_class="media_extraction_gap",
+            advisor_only=True,
+            provider_context={"advisor_experiment_history": projected},
+        )
+        payload = compact_request(request, high_confidence=True, mutation_allowed=False)
+        compact = payload["provider_context"]["advisor_experiment_history"][-1]
+        self.assertEqual(
+            compact["networkExecutionSummary"]["readerScriptFrontier"],
+            "selected-script-scan-no-src-no-fetch",
+        )
+        self.assertEqual(compact["networkExecutionSummary"]["playerScriptResourceCount"], 2)
+        text = json.dumps(payload)
+        for sensitive in ("NEVER_EXPOSE_PRIVATE_CONTENT", "NEVER_EXPOSE_COOKIE", "NEVER_EXPOSE_URL"):
+            self.assertNotIn(sensitive, text)
+        self.assertEqual(projected[0]["causalExerciseObserved"], False)
+
+        # A non-integer value, including bool, cannot invent a new frontier.
+        malformed = {**row,
+            "networkExecutionSummary": {
+                **row["networkExecutionSummary"],
+                "playerExternalScriptTagsSeenCount": "9",
+                "playerExternalScriptSrcMissingCount": True,
+                "playerExternalScriptSrcSeenCount": "0",
+            },
+        }
+        invalid = _provider_negative_memory({"entries": [malformed]}, "demo")[0]
+        self.assertNotIn("readerScriptFrontier", invalid["networkExecutionSummary"])
+        self.assertNotIn("playerExternalScriptTagsSeenCount", invalid["networkExecutionSummary"])
+        self.assertNotIn("playerExternalScriptSrcMissingCount", invalid["networkExecutionSummary"])
+
+        # A real observed src/fetch cancels the no-src diagnosis while
+        # preserving non-authoritative script data.
+        fetched = {**row,
+            "networkExecutionSummary": {
+                **row["networkExecutionSummary"],
+                "playerExternalScriptSrcSeenCount": 2,
+                "playerExternalScriptFetchAttemptedCount": 1,
+            },
+        }
+        admitted = _provider_negative_memory({"entries": [fetched]}, "demo")[0]
+        self.assertNotIn("readerScriptFrontier", admitted["networkExecutionSummary"])
+        self.assertEqual(admitted["networkExecutionSummary"]["playerExternalScriptFetchAttemptedCount"], 1)
+
     def test_batch_reservation_still_prevents_duplicate_candidate(self):
         row = self.memory_row(self.base_fingerprint, lastOutcome="candidate_reserved")
         del row["executionObserved"]

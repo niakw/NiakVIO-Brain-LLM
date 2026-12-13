@@ -2182,6 +2182,34 @@ def _safe_network_execution_summary(value: Any) -> dict[str, Any]:
             "networkFailureCount",
         )
     }
+    # Retain exact executed-reader script signals before the LLM prompt.
+    # Do NOT equate playerScriptResourceCount (aggregate responses) with
+    # script src attributes in the specific player document being repaired.
+    # Unknown/boolean/negative counters fail closed instead of becoming 0.
+    reader_counters = (
+        "successfulPlayerResponseCount",
+        "playerScriptResourceCount",
+        "playerExternalScriptTagsSeenCount",
+        "playerExternalScriptSrcMissingCount",
+        "playerExternalScriptSrcSeenCount",
+        "playerExternalScriptCandidatesEmptyCount",
+        "playerExternalScriptFetchAttemptedCount",
+        "playerExternalScriptCodeAcceptedCount",
+    )
+    for key in reader_counters:
+        raw = value.get(key)
+        if type(raw) is int and raw >= 0:
+            out[key] = min(raw, 10000)
+    if (
+        out.get("playerExternalScriptTagsSeenCount", 0) > 0
+        and out.get("playerExternalScriptSrcMissingCount", 0) > 0
+        and out.get("playerExternalScriptSrcSeenCount") == 0
+        and out.get("playerExternalScriptCandidatesEmptyCount", 0) > 0
+        and out.get("playerExternalScriptFetchAttemptedCount") == 0
+    ):
+        out["readerScriptFrontier"] = "selected-script-scan-no-src-no-fetch"
+        if out.get("playerScriptResourceCount", 0) > 0:
+            out["readerScriptResourceAttribution"] = "aggregate-resources-not-proven-in-selected-reader"
     for key in ("methods", "stages", "responseKinds"):
         raw = value.get(key)
         out[key] = [
@@ -2217,6 +2245,18 @@ def _safe_network_execution_delta(value: Any) -> dict[str, Any]:
             "stageRankDelta",
         )
     }
+    # Requested-vs-executed script deltas are non-authoritative counters.
+    # Keep only int values; malformed present telemetry must not be coerced.
+    for key in (
+        "playerExternalScriptTagsSeenDelta",
+        "playerExternalScriptSrcMissingDelta",
+        "playerExternalScriptSrcSeenDelta",
+        "playerExternalScriptCandidatesEmptyDelta",
+        "playerExternalScriptFetchAttemptedDelta",
+    ):
+        raw = value.get(key)
+        if type(raw) is int and -10000 <= raw <= 10000:
+            out[key] = raw
     out["stageAdvanced"] = value.get("stageAdvanced") is True
     for key in ("newMethods", "newStages", "newResponseKinds"):
         raw = value.get(key)
