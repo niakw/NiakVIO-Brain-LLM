@@ -1,3 +1,9 @@
+## 2026-12-14 — Source-bound typed Video.js hoster Lego evidence reaches advisor (CI pending)
+
+- NiakVIO main now has an executable generated-source Video.js object resolver with source-bound host probe telemetry, plus sanitized numeric `playerTypedHosterTerminalCount` / `playerTypedHosterReaderTerminalCount` and corresponding deltas in Repair/Learning memory. The currently pinned Brain LLM adapter silently discarded both newly installed event families before the model prompt, preventing source-executed evidence from influencing future hypothesis selection.
+- Added the exact allowlisted, strictly typed counts/deltas to `niakvio_adapter._safe_network_execution_summary/_delta`. Foreign URLs, headers and credentials never leave the old sanitizer, booleans/fractional counts do not count as executed work. Test covers real positive transport, private data exclusion and negative malformed values. These counters are **advisor hints only**: no media identity, native decode, mutation or publication authority.
+- This Brain-LLM source change MUST NOT be pinned into NiakVIO until exact Brain CI/security and independent cross-repo contract validation. The video hoster Lego's first successful proof was network-free synthetic; real providers fixed=0, TV decoded=0.
+
 ## 2026-12-14 — Reader script frontier lost between Brain Learning and Qwen context
 
 - Live Corsflix Learning #49174017003 persisted (in NiakVIO source) 9 selected-reader script tags lacking src, 0 external fetches, while separate aggregate player-resource counters reported 2 resources. The current Brain-LLM `_safe_network_execution_summary` retained only generic request counts, methods, stages, and response fields, silently dropping all executed script-src/fetch counters before Qwen prompt compaction.

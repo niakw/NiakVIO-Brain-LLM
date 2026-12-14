@@ -2195,6 +2195,10 @@ def _safe_network_execution_summary(value: Any) -> dict[str, Any]:
         "playerExternalScriptCandidatesEmptyCount",
         "playerExternalScriptFetchAttemptedCount",
         "playerExternalScriptCodeAcceptedCount",
+        # Bounded source-owned Video.js hoster resolution receipts: a source-
+        # executed terminal probe, never native decode or identity authority.
+        "playerTypedHosterTerminalCount",
+        "playerTypedHosterReaderTerminalCount",
     )
     for key in reader_counters:
         raw = value.get(key)
@@ -2253,6 +2257,8 @@ def _safe_network_execution_delta(value: Any) -> dict[str, Any]:
         "playerExternalScriptSrcSeenDelta",
         "playerExternalScriptCandidatesEmptyDelta",
         "playerExternalScriptFetchAttemptedDelta",
+        "playerTypedHosterTerminalDelta",
+        "playerTypedHosterReaderTerminalDelta",
     ):
         raw = value.get(key)
         if type(raw) is int and -10000 <= raw <= 10000:

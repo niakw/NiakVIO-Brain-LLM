@@ -1,6 +1,6 @@
 import unittest
 
-from niakvio_brain_llm.niakvio_adapter import _provider_sharded_observation, _provider_targeted_observation, _safe_response_shape
+from niakvio_brain_llm.niakvio_adapter import (_provider_sharded_observation, _provider_targeted_observation, _safe_response_shape, _safe_network_execution_summary, _safe_network_execution_delta)
 
 
 class ResponseShapeAdapterTests(unittest.TestCase):
@@ -175,6 +175,51 @@ class ResponseShapeAdapterTests(unittest.TestCase):
         self.assertNotIn("secret", repr(observation))
         self.assertIn("classFacts=[movie-card;count=5;selfHref=1;nestedAnchors=5;tags=a,div;signals=movie,year]", observation["structureHints"][0])
 
+
+
+    def test_typed_host_resolution_reaches_advisor_without_media_authority(self):
+        # NiakVIO Deep persisted an executed typed Video.js media probe and
+        # exact origin/reader counters; advisory context must not lose them.
+        raw = {
+            "providerRequestCount": 4,
+            "successfulProviderRequestCount": 3,
+            "networkFailureCount": 1,
+            "playerTypedHosterTerminalCount": 2,
+            "playerTypedHosterReaderTerminalCount": 1,
+            "url": "https://private.example/?token=do-not-leak",
+            "authorization": "Bearer do-not-leak",
+        }
+        safe = _safe_network_execution_summary(raw)
+        self.assertEqual(safe["playerTypedHosterTerminalCount"], 2)
+        self.assertEqual(safe["playerTypedHosterReaderTerminalCount"], 1)
+        self.assertNotIn("do-not-leak", repr(safe))
+        self.assertNotIn("private.example", repr(safe))
+        self.assertNotIn("mediaIdentityVerified", safe)
+        self.assertNotIn("nativePlaybackAuthority", safe)
+        deltas = _safe_network_execution_delta({
+            "providerRequestDelta": 2, "successfulProviderRequestDelta": 1,
+            "networkFailureDelta": 0, "stageRankDelta": 1,
+            "playerTypedHosterTerminalDelta": 2,
+            "playerTypedHosterReaderTerminalDelta": 1,
+        })
+        self.assertEqual(deltas["playerTypedHosterTerminalDelta"], 2)
+        self.assertEqual(deltas["playerTypedHosterReaderTerminalDelta"], 1)
+        for malformed in (True, False, -1, 1.5, "1", {}, [], None):
+            with self.subTest(malformed=malformed):
+                forged = _safe_network_execution_summary({
+                    "playerTypedHosterTerminalCount": malformed,
+                    "playerTypedHosterReaderTerminalCount": malformed,
+                })
+                self.assertNotIn("playerTypedHosterTerminalCount", forged)
+                self.assertNotIn("playerTypedHosterReaderTerminalCount", forged)
+                bad_delta = _safe_network_execution_delta({
+                    "playerTypedHosterTerminalDelta": malformed,
+                    "playerTypedHosterReaderTerminalDelta": malformed,
+                })
+                if type(malformed) is int and -10000 <= malformed <= 10000:
+                    self.assertEqual(bad_delta["playerTypedHosterTerminalDelta"], malformed)
+                else:
+                    self.assertNotIn("playerTypedHosterTerminalDelta", bad_delta)
 
 if __name__ == "__main__":
     unittest.main()
