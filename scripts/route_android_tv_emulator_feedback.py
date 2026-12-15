@@ -13,7 +13,9 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-from niakvio_brain_llm.niakvio_adapter import request_from_checkout
+from niakvio_brain_llm.niakvio_adapter import (
+    request_from_checkout, _source_pinned_tv_media_identity_join_gap,
+)
 from niakvio_brain_llm.routing import route_request
 from niakvio_brain_llm.native_origin_experiments import native_blocking_origin_priority_experiment
 from niakvio_brain_llm.native_hls_receipt_experiments import native_hls_root_receipt_experiment
@@ -31,7 +33,7 @@ _MAX_DIAGNOSTIC_REPRESENTATIVES = 12
 _DIAGNOSTIC_PRIORITY = (
     "script_html_2xx", "script_http_missing",
     "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
-    "reader_ready_audio_ui_unverified",
+    "reader_ready_audio_ui_unverified", "reader_ready_media_identity_join_pending",
     "reader_ready_identity_pending", "reader_ready_identity_conflict",
     "native_extraction_short_media", "native_extraction_positive_reader_pending",
     "player_video_unverified", "player_error",
@@ -78,6 +80,10 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
                   ))
                   for item in (row.get("nativeTvMedia3TrackEvidence") or [])[:4])):
         shape = "reader_ready_audio_ui_unverified"
+    elif _source_pinned_tv_media_identity_join_gap(row):
+        # Official TV READY + streams with an unjoined Node witness is an
+        # identity/transport comparison debt, not failed provider extraction.
+        shape = "reader_ready_media_identity_join_pending"
     elif (row.get("nativeReaderStage") == "hls_ready_identity_unverified"
           and row.get("appSelected") is True
           and row.get("nativeExtractionPositiveObserved") is True
