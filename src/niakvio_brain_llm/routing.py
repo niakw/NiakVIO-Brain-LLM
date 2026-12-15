@@ -144,6 +144,30 @@ def _official_native_audio_ui_debt(row: dict[str, Any]) -> bool:
     )
 
 
+def _official_native_subtitle_ui_debt(row: dict[str, Any]) -> bool:
+    """Validated historical subtitle menu debt is a harness probe, not JS."""
+    if not isinstance(row, dict):
+        return False
+    import re
+    return (
+        row.get("source") == "official-android-tv-emulator"
+        and row.get("client") == "tv"
+        and row.get("historicalOnly") is True
+        and row.get("nativeTvSubtitleUiObserverGap") is True
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and "ready" in (row.get("playerStates") or [])
+        and bool(re.fullmatch(r"[a-f0-9]{40}", str(row.get("sourceNiakvioSha") or "")))
+        and bool(re.fullmatch(r"[a-f0-9]{64}", str(row.get("providerArtifactSha256") or "")))
+        and str(row.get("sourceRunId") or "").isdigit()
+        and all(row.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+    )
+
+
 def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
     """Select the strongest exact-byte historical TV diagnostic, never its first arbitrary row.
 
@@ -180,6 +204,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
             or (row.get("nativeExtractionPositiveObserved") is True
                 and bool(row.get("playerFailureClasses")))
             or _official_native_audio_ui_debt(row)
+            or _official_native_subtitle_ui_debt(row)
             or _official_native_media_identity_join_debt(row)
             or _official_movie_title_debt(row)
             or _official_hls_ready_identity_debt(row)
@@ -353,6 +378,7 @@ def route_request(
     native_hls_ready_identity_debt = _official_hls_ready_identity_debt(official_tv)
     native_positive_movie_debt = _official_native_positive_movie_stage_debt(official_tv)
     native_audio_ui_debt = _official_native_audio_ui_debt(official_tv)
+    native_subtitle_ui_debt = _official_native_subtitle_ui_debt(official_tv)
     native_media_identity_join_debt = _official_native_media_identity_join_debt(official_tv)
     # FULL OK in a historical census can describe extraction, not content
     # identity. A pinned negative proof debt deserves one non-mutating
@@ -360,7 +386,8 @@ def route_request(
     if (status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}
             and not native_movie_debt and not native_hls_ready_identity_debt
             and native_positive_movie_debt == "none"
-            and not native_audio_ui_debt and not native_media_identity_join_debt):
+            and not native_audio_ui_debt and not native_subtitle_ui_debt
+            and not native_media_identity_join_debt):
         return RoutingDecision(
             mode="skip",
             reason="current provider state does not require repair reasoning",
@@ -402,6 +429,24 @@ def route_request(
                 "compare visible/selectable UI audio tracks to attached Media3 formats without deriving UI selections from HLS or background texts",
                 "retain exact source SHA, manifest, provider bytes, requested season/episode and independently decoded video; missing identity still blocks certification",
                 "retest the bounded harness mechanism on published NuvioTV bytes and one causally independent player before changing any provider",
+            ],
+        )
+
+    if native_subtitle_ui_debt:
+        return RoutingDecision(
+            mode="probe",
+            reason="the exact-source official NuvioTV player has supported Media3 subtitle formats but the Compose two-rail subtitle source menu was not observed; this is a harness/UI evidence gap, not provider extraction failure",
+            target_layer="harness",
+            strategy="verify_official_tv_subtitle_language_card_vs_attached_media3",
+            prior_confidence=0.96,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "inspect the real NuvioTV SubtitleLanguageCard then SubtitleOptionCard on the original selected player and exact source SHA",
+                "activate the clickable parent of each visible language and verify its selected state before crediting its Built-in option cards",
+                "count only source rows actually exposed for each selected language, without inferring selections from HLS or Media3",
+                "preserve season/episode, provider bytes, independent video identity and exact client commit; UI menus and READY alone are not certified playback",
+                "retest the bounded harness mechanism on published JS before changing any provider",
             ],
         )
 
