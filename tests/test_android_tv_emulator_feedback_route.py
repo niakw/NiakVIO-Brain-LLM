@@ -360,6 +360,74 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
             active_manifest_scopes=["manifest.json"],
         ), [])
 
+    def test_native_subtitle_ui_debt_is_harness_probe_even_for_full_ok(self):
+        from niakvio_brain_llm.contracts import RepairRequest
+        data = self.ledger()
+        row = data["rows"][0]
+        row.update({
+            "requestType": "tv", "fixture": "health-tv-1396-s1e1",
+            "nativeExtractionZeroObserved": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 1,
+            "nativeHardTimeoutObserved": False,
+            "playerStates": ["ready"],
+            "readerEvidenceComplete": False,
+            "nativeTvMedia3TrackEvidence": [{
+                "index": 0, "sourceLogIndex": 0, "media3TrackState": "observed",
+                "media3AudioFormats": 2, "media3AudioSupported": 2,
+                "media3AudioSelected": 1, "uiAudioTrackCount": 2,
+                "audioUiObserverGap": False,
+                "media3TextFormats": 4, "media3TextSupported": 4,
+                "media3TextSelected": 0, "uiSubtitleTrackCount": 0,
+                "subtitleUiObserverGap": True,
+                "diagnosis": "native_tracks_present_but_tv_ui_unverified",
+                "nextEvidenceTool": "official_player_track_menu_vs_media3",
+                "proofAuthority": False, "publicationAuthority": False,
+                "nativePlaybackAuthority": False,
+                "providerJsMutationAllowed": False,
+                "contentIdentityAuthority": False, "rawAddressRetained": False,
+            }],
+        })
+        adapted = _provider_android_tv_emulator_observations(
+            data, "french-manga", current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )
+        self.assertEqual(len(adapted), 1)
+        self.assertTrue(adapted[0]["nativeTvSubtitleUiObserverGap"])
+        self.assertFalse(adapted[0]["nativeTvAudioUiObserverGap"])
+        for status, failure in (("FULL OK", "healthy"),
+                                ("PARTIAL OK", "healthy"),
+                                ("NO PROOF", "media_extraction_gap")):
+            decision = route_request(RepairRequest(
+                provider_id="french-manga", status=status,
+                failure_class=failure, advisor_only=True,
+                observations=[{"source": "official-android-tv-emulator",
+                               "value": adapted[0]}],
+            ))
+            self.assertEqual(decision.mode, "probe", decision)
+            self.assertEqual(decision.target_layer, "harness")
+            self.assertEqual(decision.strategy,
+                             "verify_official_tv_subtitle_language_card_vs_attached_media3")
+            self.assertEqual(decision.allowed_mutations, [])
+            self.assertFalse(decision.requires_llm)
+        for fake in (
+            {**adapted[0], "sourceNiakvioSha": "unverified"},
+            {**adapted[0], "appSelected": False},
+            {**adapted[0], "nativeExtractionPositiveObserved": False},
+            {**adapted[0], "providerMutationAuthority": True},
+            {**adapted[0], "nativeTvSubtitleUiObserverGap": False},
+        ):
+            decision = route_request(RepairRequest(
+                provider_id="french-manga", status="FULL OK",
+                failure_class="healthy", advisor_only=True,
+                observations=[{"source": "official-android-tv-emulator", "value": fake}],
+            ))
+            self.assertNotEqual(
+                decision.strategy,
+                "verify_official_tv_subtitle_language_card_vs_attached_media3",
+            )
+
+
     def test_adapter_drops_malicious_synthetic_control(self):
         rows = _provider_android_tv_emulator_observations(
             self.ledger(), "french-manga",
