@@ -180,6 +180,7 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
             or (row.get("nativeExtractionPositiveObserved") is True
                 and bool(row.get("playerFailureClasses")))
             or _official_native_audio_ui_debt(row)
+            or _official_native_media_identity_join_debt(row)
             or _official_movie_title_debt(row)
             or _official_hls_ready_identity_debt(row)
             or _official_native_positive_movie_stage_debt(row) != "none"
@@ -201,6 +202,34 @@ def _official_android_tv_diagnostic(request: RepairRequest) -> dict[str, Any]:
         if rank > best_rank:
             best, best_rank = row, rank
     return best
+
+
+def _official_native_media_identity_join_debt(row: dict[str, Any]) -> bool:
+    """Diagnostic-only exact-archive media join gap; source is already bound."""
+    if not isinstance(row, dict):
+        return False
+    return (
+        row.get("source") == "official-android-tv-emulator"
+        and row.get("client") == "tv"
+        and row.get("historicalOnly") is True
+        and row.get("requestType") in {"movie", "tv", "anime"}
+        and row.get("nativeTvMediaIdentityJoinGap") is True
+        and row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and type(row.get("nativeExtractionReturnedCount")) is int
+        and 0 < row["nativeExtractionReturnedCount"] <= 10000
+        and "ready" in (row.get("playerStates") or [])
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{40}", str(row.get("sourceNiakvioSha") or "")))
+        and bool(__import__("re").fullmatch(
+            r"[0-9a-f]{64}", str(row.get("providerArtifactSha256") or "")))
+        and str(row.get("sourceRunId") or "").isdigit()
+        and all(row.get(flag) is False for flag in (
+            "proofAuthority", "publicationAuthority",
+            "nativePlaybackAuthority", "providerMutationAuthority",
+        ))
+    )
 
 
 def _official_native_positive_movie_stage_debt(row: dict[str, Any]) -> str:
@@ -324,19 +353,38 @@ def route_request(
     native_hls_ready_identity_debt = _official_hls_ready_identity_debt(official_tv)
     native_positive_movie_debt = _official_native_positive_movie_stage_debt(official_tv)
     native_audio_ui_debt = _official_native_audio_ui_debt(official_tv)
+    native_media_identity_join_debt = _official_native_media_identity_join_debt(official_tv)
     # FULL OK in a historical census can describe extraction, not content
     # identity. A pinned negative proof debt deserves one non-mutating
     # discriminator, even when the old catalogue status was FULL OK.
     if (status in {"full-ok", "partial-ok"} and failure in {"", "healthy", "none"}
             and not native_movie_debt and not native_hls_ready_identity_debt
             and native_positive_movie_debt == "none"
-            and not native_audio_ui_debt):
+            and not native_audio_ui_debt and not native_media_identity_join_debt):
         return RoutingDecision(
             mode="skip",
             reason="current provider state does not require repair reasoning",
             target_layer=layer,
             strategy=strategy,
             prior_confidence=confidence,
+        )
+
+    if native_media_identity_join_debt:
+        return RoutingDecision(
+            mode="probe",
+            reason="the official NuvioTV player reached READY with extracted streams but the independent Node witness did not join the selected final media; distinguish signed URL rotation from a different video before touching the extractor",
+            target_layer="harness",
+            strategy="verify_node_url_rotation_vs_native_final_media",
+            prior_confidence=0.95,
+            requires_llm=False,
+            allowed_mutations=[],
+            next_actions=[
+                "compare source-pinned Node and official NuvioTV final-media witnesses on the same title, season, episode, provider bytes and request context",
+                "discriminate ephemeral HLS token/URL rotation or rendition switches from an actual different episode, retaining sensitive URLs only transiently",
+                "verify independently decoded video scene, segment timeline, audio and subtitle UI instead of deriving identity from READY or HTTP 200",
+                "record the exact failing join stage and candidate fingerprint without granting provider, Core or client mutation authority",
+                "only propose an owner-specific change after the synchronized differential identifies a causal contradiction",
+            ],
         )
 
     if native_audio_ui_debt:
