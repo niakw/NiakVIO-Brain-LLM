@@ -292,6 +292,81 @@ class AndroidTVEmulatorMemoryTests(unittest.TestCase):
         wrong["rows"][0]["providerArtifactSha256"] = "f"*64
         self.assertEqual(self.get(wrong), [])
 
+    def test_source_pinned_audio_and_subtitle_ui_debts_remain_distinct(self):
+        """New audio-positive replay must not erase the old audio-gap oracle."""
+        data = self.report()
+        base = dict(data["rows"][0])
+        base.update({
+            "requestType": "tv", "fixture": "health-tv-1396-s1e1",
+            "nativeExtractionZeroObserved": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 1,
+            "playerStates": ["ready"], "playerFailureClasses": ["healthy"],
+            "readerEvidenceComplete": False,
+            "quickJsErrors": [], "quickJsPhases": ["call", "result"],
+        })
+        evidence_base = {
+            "index": 0, "sourceLogIndex": 0, "media3TrackState": "observed",
+            "media3AudioFormats": 2, "media3AudioSupported": 2,
+            "media3AudioSelected": 1,
+            "media3TextFormats": 4, "media3TextSupported": 4,
+            "media3TextSelected": 0,
+            "diagnosis": "native_tracks_present_but_tv_ui_unverified",
+            "nextEvidenceTool": "official_player_track_menu_vs_media3",
+            "proofAuthority": False, "publicationAuthority": False,
+            "nativePlaybackAuthority": False,
+            "providerJsMutationAllowed": False,
+            "contentIdentityAuthority": False, "rawAddressRetained": False,
+        }
+        def witness(run, *, audio_gap, subtitle_gap):
+            return {
+                **base, "nativeRunId": str(run),
+                "nativeTvMedia3TrackEvidence": [{
+                    **evidence_base,
+                    "uiAudioTrackCount": 0 if audio_gap else 2,
+                    "uiSubtitleTrackCount": 0 if subtitle_gap else 2,
+                    "audioUiObserverGap": audio_gap,
+                    "subtitleUiObserverGap": subtitle_gap,
+                    "privateAddress": "https://hidden.invalid/hls?token=SECRET",
+                }],
+            }
+        data["rows"] = [
+            witness("49493273856", audio_gap=False, subtitle_gap=True),
+            witness("49489006950", audio_gap=False, subtitle_gap=True),
+            witness("49483091874", audio_gap=True, subtitle_gap=False),
+            witness("49447486947", audio_gap=True, subtitle_gap=False),
+            witness("49430900590", audio_gap=True, subtitle_gap=False),
+        ]
+        rows = self.get(data)
+        self.assertLessEqual(len(rows), 4)
+        self.assertTrue(any(x["nativeTvSubtitleUiObserverGap"]
+                            and not x["nativeTvAudioUiObserverGap"]
+                            for x in rows), rows)
+        self.assertTrue(any(x["nativeTvAudioUiObserverGap"]
+                            and not x["nativeTvSubtitleUiObserverGap"]
+                            for x in rows), rows)
+        self.assertTrue(all(x["historicalOnly"] is True
+                            and x["providerMutationAuthority"] is False
+                            and x["nativePlaybackAuthority"] is False for x in rows))
+        import json
+        self.assertNotIn("SECRET", json.dumps(rows))
+        self.assertNotIn("hidden.invalid", json.dumps(rows))
+        for bad in (
+            {"media3TextSupported": 0},
+            {"media3TextSupported": 5},
+            {"providerJsMutationAllowed": True},
+            {"sourceLogIndex": -1},
+            {"media3TrackState": "tracks_pending"},
+            {"diagnosis": "native_tracks_observation_inconclusive"},
+        ):
+            poison = self.report()
+            poison["rows"] = [witness("49493273856", audio_gap=False, subtitle_gap=True)]
+            poison["rows"][0]["nativeTvMedia3TrackEvidence"][0].update(bad)
+            adapted = self.get(poison)
+            self.assertEqual(len(adapted), 1)
+            self.assertFalse(adapted[0]["nativeTvSubtitleUiObserverGap"], bad)
+
+
     def test_cross_provider_not_imported(self):
         data = self.report()
         data["rows"][0]["provider"] = "sadisflix"
