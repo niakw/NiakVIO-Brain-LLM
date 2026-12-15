@@ -31,6 +31,7 @@ _MAX_DIAGNOSTIC_REPRESENTATIVES = 12
 _DIAGNOSTIC_PRIORITY = (
     "script_html_2xx", "script_http_missing",
     "hls_nested_multivariant", "hls_root_2xx_then_403", "hls_playlist_2xx_zero",
+    "reader_ready_audio_ui_unverified",
     "reader_ready_identity_pending", "reader_ready_identity_conflict",
     "native_extraction_short_media", "native_extraction_positive_reader_pending",
     "player_video_unverified", "player_error",
@@ -60,6 +61,23 @@ def _diagnostic_signature(row: dict[str, Any]) -> str:
         row.get("nativeHlsTopologyPatterns") or []
     ):
         shape = "hls_nested_multivariant"
+    elif (row.get("appSelected") is True
+          and row.get("nativeExtractionPositiveObserved") is True
+          and row.get("nativeExtractionZeroObserved") is not True
+          and "ready" in (row.get("playerStates") or [])
+          and any(isinstance(item, dict)
+                  and item.get("media3TrackState") == "observed"
+                  and item.get("audioUiObserverGap") is True
+                  and item.get("uiAudioTrackCount") == 0
+                  and type(item.get("media3AudioSupported")) is int
+                  and item["media3AudioSupported"] >= 2
+                  and all(item.get(k) is False for k in (
+                      "proofAuthority", "publicationAuthority",
+                      "nativePlaybackAuthority", "providerJsMutationAllowed",
+                      "contentIdentityAuthority", "rawAddressRetained",
+                  ))
+                  for item in (row.get("nativeTvMedia3TrackEvidence") or [])[:4])):
+        shape = "reader_ready_audio_ui_unverified"
     elif (row.get("nativeReaderStage") == "hls_ready_identity_unverified"
           and row.get("appSelected") is True
           and row.get("nativeExtractionPositiveObserved") is True

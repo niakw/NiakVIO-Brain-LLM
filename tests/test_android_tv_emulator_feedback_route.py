@@ -275,6 +275,91 @@ class AndroidTVRouteLoopTests(unittest.TestCase):
             self.assertNotEqual(script._diagnostic_signature(bad),
                                 "movie:reader_ready_identity_conflict")
 
+    def test_exact_native_media3_ui_gap_routes_to_harness_not_provider(self):
+        from niakvio_brain_llm.contracts import RepairRequest
+        ledger = self.ledger()
+        row = ledger["rows"][0]
+        row.update({
+            "requestType": "tv", "fixture": "health-tv-1396-s1e1",
+            "nativeExtractionZeroObserved": False,
+            "nativeExtractionPositiveObserved": True,
+            "nativeExtractionReturnedCount": 1,
+            "nativeHardTimeoutObserved": False,
+            "playerStates": ["ready"],
+            "readerEvidenceComplete": False,
+            "nativeTvMedia3TrackEvidence": [{
+                "index": 0, "sourceLogIndex": 0, "media3TrackState": "observed",
+                "media3AudioFormats": 2, "media3AudioSupported": 2,
+                "media3AudioSelected": 1, "uiAudioTrackCount": 0,
+                "audioUiObserverGap": True,
+                "diagnosis": "native_tracks_present_but_tv_ui_unverified",
+                "nextEvidenceTool": "official_player_track_menu_vs_media3",
+                "proofAuthority": False, "publicationAuthority": False,
+                "nativePlaybackAuthority": False, "providerJsMutationAllowed": False,
+                "contentIdentityAuthority": False, "rawAddressRetained": False,
+                "url": "https://private.example/hls?token=SECRET",
+            }],
+        })
+        adapted = _provider_android_tv_emulator_observations(
+            ledger, "french-manga", current_bundle_sha256=self.digest,
+            active_manifest_scopes=["manifest.json"],
+        )
+        self.assertEqual(len(adapted), 1)
+        self.assertTrue(adapted[0]["nativeTvAudioUiObserverGap"])
+        self.assertNotIn("SECRET", json.dumps(adapted))
+        self.assertNotIn("private.example", json.dumps(adapted))
+        request = RepairRequest(
+            provider_id="french-manga", status="FULL OK",
+            failure_class="healthy", advisor_only=True,
+            observations=[{"source": "official-android-tv-emulator", "value": adapted[0]}],
+        )
+        decision = route_request(request)
+        self.assertEqual(decision.mode, "probe")
+        self.assertEqual(decision.target_layer, "harness")
+        self.assertEqual(decision.strategy,
+                         "verify_official_tv_audio_overlay_vs_attached_media3")
+        self.assertEqual(decision.allowed_mutations, [])
+        self.assertFalse(decision.requires_llm)
+        self.assertEqual(script._diagnostic_signature(row), "tv:reader_ready_audio_ui_unverified")
+
+        # Fake or stale observations must never grant the UI-gap routing fact.
+        original = dict(row["nativeTvMedia3TrackEvidence"][0])
+        for bad in (
+            {**original, "media3AudioSupported": 1},
+            {**original, "media3AudioSelected": 0},
+            {**original, "uiAudioTrackCount": 2},
+            {**original, "providerJsMutationAllowed": True},
+            {**original, "sourceLogIndex": -1},
+            {**original, "media3TrackState": "tracks_pending"},
+            {**original, "diagnosis": "native_tracks_observation_inconclusive"},
+        ):
+            row["nativeTvMedia3TrackEvidence"] = [bad]
+            obs = _provider_android_tv_emulator_observations(
+                ledger, "french-manga", current_bundle_sha256=self.digest,
+                active_manifest_scopes=["manifest.json"],
+            )
+            self.assertFalse(obs[0]["nativeTvAudioUiObserverGap"], bad)
+        row["nativeTvMedia3TrackEvidence"] = [original]
+        for field, value in (
+            ("nativeExtractionPositiveObserved", False),
+            ("appSelected", False),
+            ("playerStates", []),
+            ("providerMutationAuthority", True),
+        ):
+            before = row.get(field)
+            row[field] = value
+            obs = _provider_android_tv_emulator_observations(
+                ledger, "french-manga", current_bundle_sha256=self.digest,
+                active_manifest_scopes=["manifest.json"],
+            )
+            self.assertTrue(not obs or obs[0]["nativeTvAudioUiObserverGap"] is False)
+            row[field] = before
+        # Same shape from a different published JS cannot be reused.
+        self.assertEqual(_provider_android_tv_emulator_observations(
+            ledger, "french-manga", current_bundle_sha256="c"*64,
+            active_manifest_scopes=["manifest.json"],
+        ), [])
+
     def test_adapter_drops_malicious_synthetic_control(self):
         rows = _provider_android_tv_emulator_observations(
             self.ledger(), "french-manga",

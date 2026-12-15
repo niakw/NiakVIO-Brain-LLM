@@ -980,6 +980,58 @@ _ANDROID_TV_ERRORS = frozenset({
 })
 
 
+def _source_pinned_tv_audio_ui_gap(row: dict[str, Any]) -> bool:
+    """Retain ONE real Media3-vs-Compose UI discrepancy, not provider guilt.
+
+    NiakVIO's ingestor already bound these rows to the same source log index,
+    exact published bytes and selected native reader. Revalidate the compact
+    authority and count contract before crossing into the external Brain.
+    No URL, signed HLS token, track label or user data crosses this bridge.
+    """
+    if not (
+        row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and "ready" in (row.get("playerStates") or [])
+    ):
+        return False
+    witnesses = row.get("nativeTvMedia3TrackEvidence")
+    if not isinstance(witnesses, list) or not 1 <= len(witnesses) <= 4:
+        return False
+    matching = []
+    for item in witnesses:
+        if not isinstance(item, dict):
+            return False
+        if any(item.get(k) is not False for k in (
+            "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+            "providerJsMutationAllowed", "contentIdentityAuthority",
+            "rawAddressRetained",
+        )):
+            return False
+        if (type(item.get("index")) is not int
+            or not 0 <= item["index"] <= 3
+            or type(item.get("sourceLogIndex")) is not int
+            or not 0 <= item["sourceLogIndex"] < 512):
+            return False
+        if item.get("media3TrackState") != "observed":
+            continue
+        counts = [item.get(k) for k in (
+            "media3AudioFormats", "media3AudioSupported",
+            "media3AudioSelected", "uiAudioTrackCount",
+        )]
+        if any(type(n) is not int for n in counts):
+            return False
+        formats, supported, selected, ui = counts
+        if not 0 <= selected <= supported <= formats <= 2048:
+            return False
+        if item.get("audioUiObserverGap") is True and supported >= 2 and selected >= 1 and ui == 0:
+            if (item.get("diagnosis") != "native_tracks_present_but_tv_ui_unverified"
+                or item.get("nextEvidenceTool") != "official_player_track_menu_vs_media3"):
+                return False
+            matching.append((item["sourceLogIndex"], item["index"]))
+    return len(matching) == 1
+
+
 def _provider_android_tv_emulator_observations(
     payload: Any, provider_id: str, *,
     current_bundle_sha256: str = "",
@@ -1168,6 +1220,11 @@ def _provider_android_tv_emulator_observations(
                 x for x in (row.get("nativeSourceScriptShapePatterns") or [])[:2]
                 if x in {"script_html_2xx", "script_http_missing"}
             ],
+            # Exact-source, selected READY reader + real attached Media3
+            # has >=2 audio tracks but the official Compose audio overlay
+            # was NOT observed. Diagnostic only: this must point at the
+            # client/harness, never at the provider or media identity.
+            "nativeTvAudioUiObserverGap": _source_pinned_tv_audio_ui_gap(row),
             "playerVideoFormatUnverified": row.get("playerVideoFormatUnverified") is True,
             "playerFailureClasses": [
                 x for x in (row.get("playerFailureClasses") or [])[:8]
