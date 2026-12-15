@@ -980,6 +980,57 @@ _ANDROID_TV_ERRORS = frozenset({
 })
 
 
+def _source_pinned_tv_subtitle_ui_gap(row: dict[str, Any]) -> bool:
+    """Source-pinned Media3 subtitles not visible in the official UI.
+
+    Only diagnostic authority: neither extracted streams nor supported
+    formats prove UI-selectable subtitles or a correct episode. Keep
+    source/run/byte attestation and reject malformed or privileged witnesses.
+    """
+    if not (
+        row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and "ready" in (row.get("playerStates") or [])
+    ):
+        return False
+    witnesses = row.get("nativeTvMedia3TrackEvidence")
+    if not isinstance(witnesses, list) or not 1 <= len(witnesses) <= 4:
+        return False
+    matches = []
+    for item in witnesses:
+        if not isinstance(item, dict):
+            return False
+        if any(item.get(k) is not False for k in (
+            "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+            "providerJsMutationAllowed", "contentIdentityAuthority",
+            "rawAddressRetained",
+        )):
+            return False
+        if (type(item.get("index")) is not int
+            or not 0 <= item["index"] <= 3
+            or type(item.get("sourceLogIndex")) is not int
+            or not 0 <= item["sourceLogIndex"] < 512):
+            return False
+        if item.get("media3TrackState") != "observed":
+            continue
+        values = [item.get(k) for k in (
+            "media3TextFormats", "media3TextSupported",
+            "media3TextSelected", "uiSubtitleTrackCount",
+        )]
+        if any(type(n) is not int for n in values):
+            return False
+        formats, supported, selected, ui = values
+        if not 0 <= selected <= supported <= formats <= 2048:
+            return False
+        if item.get("subtitleUiObserverGap") is True and supported >= 1 and ui == 0:
+            if (item.get("diagnosis") != "native_tracks_present_but_tv_ui_unverified"
+                or item.get("nextEvidenceTool") != "official_player_track_menu_vs_media3"):
+                return False
+            matches.append((item["sourceLogIndex"], item["index"]))
+    return len(matches) == 1
+
+
 def _source_pinned_tv_audio_ui_gap(row: dict[str, Any]) -> bool:
     """Retain ONE real Media3-vs-Compose UI discrepancy, not provider guilt.
 
@@ -1268,6 +1319,7 @@ def _provider_android_tv_emulator_observations(
             # was NOT observed. Diagnostic only: this must point at the
             # client/harness, never at the provider or media identity.
             "nativeTvAudioUiObserverGap": _source_pinned_tv_audio_ui_gap(row),
+            "nativeTvSubtitleUiObserverGap": _source_pinned_tv_subtitle_ui_gap(row),
             "nativeTvMediaIdentityJoinGap": _source_pinned_tv_media_identity_join_gap(row),
             "playerVideoFormatUnverified": row.get("playerVideoFormatUnverified") is True,
             "playerFailureClasses": [
@@ -1335,6 +1387,10 @@ def _provider_android_tv_emulator_observations(
             bool(row.get("nativeMovieTitleDebt")),
             row.get("nativeMoviePositiveStageDebt") or "none",
             row.get("nativeTvMediaIdentityJoinGap") is True,
+            # Newer positive audio runs cannot erase an older audio UI gap.
+            # Subtitle UI debt is another independent, exact-source family.
+            row.get("nativeTvAudioUiObserverGap") is True,
+            row.get("nativeTvSubtitleUiObserverGap") is True,
             row.get("nativeHardTimeoutObserved") is True,
             row.get("nativeExtractionPositiveObserved") is True,
             row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True,
@@ -1347,6 +1403,8 @@ def _provider_android_tv_emulator_observations(
     ordered = sorted(results, key=lambda row: (
         bool(row.get("nativeMovieTitleDebt")),
         row.get("nativeTvMediaIdentityJoinGap") is True,
+        row.get("nativeTvSubtitleUiObserverGap") is True,
+        row.get("nativeTvAudioUiObserverGap") is True,
         row.get("nativeMoviePositiveStageDebt") != "none",
         row.get("nativeExtractionPositiveObserved") is True,
     ), reverse=True)
