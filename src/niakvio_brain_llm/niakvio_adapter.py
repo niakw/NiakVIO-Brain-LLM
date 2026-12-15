@@ -1032,6 +1032,49 @@ def _source_pinned_tv_audio_ui_gap(row: dict[str, Any]) -> bool:
     return len(matching) == 1
 
 
+def _source_pinned_tv_media_identity_join_gap(row: dict[str, Any]) -> bool:
+    """Source-bound READY media and an unresolved Node/native media join."""
+    if not (
+        row.get("appSelected") is True
+        and row.get("nativeExtractionPositiveObserved") is True
+        and row.get("nativeExtractionZeroObserved") is not True
+        and type(row.get("nativeExtractionReturnedCount")) is int
+        and 0 < row["nativeExtractionReturnedCount"] <= 10000
+        and isinstance(row.get("playerStates"), list)
+        and "ready" in row["playerStates"]
+        and row.get("requestType") in {"movie", "tv", "anime"}
+        and all(row.get(k) is False for k in (
+            "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+            "providerMutationAuthority",
+        ))
+    ):
+        return False
+    tasks = row.get("nativeProofDebtTasks")
+    if not isinstance(tasks, list) or not 1 <= len(tasks) <= 8:
+        return False
+    matches = []
+    for task in tasks:
+        if not isinstance(task, dict):
+            return False
+        if task.get("blockedStage") != "node_native_stream_hash_unmatched":
+            continue
+        if not (
+            task.get("kind") == "missing_media_identity_or_transport_proof"
+            and task.get("nextEvidenceTool") == "node_url_rotation_vs_native_final_media"
+            and task.get("causalHypothesisStatus") == "unproven"
+            and task.get("peerFixture") in ("", None)
+            and task.get("contextRelation") in {"no_exact_overlap", "overlap_observed"}
+            and all(task.get(k) is False for k in (
+                "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+                "providerMutationAuthority", "providerJsMutationAllowed",
+                "rawAddressRetained",
+            ))
+        ):
+            return False
+        matches.append(task)
+    return len(matches) == 1
+
+
 def _provider_android_tv_emulator_observations(
     payload: Any, provider_id: str, *,
     current_bundle_sha256: str = "",
@@ -1225,6 +1268,7 @@ def _provider_android_tv_emulator_observations(
             # was NOT observed. Diagnostic only: this must point at the
             # client/harness, never at the provider or media identity.
             "nativeTvAudioUiObserverGap": _source_pinned_tv_audio_ui_gap(row),
+            "nativeTvMediaIdentityJoinGap": _source_pinned_tv_media_identity_join_gap(row),
             "playerVideoFormatUnverified": row.get("playerVideoFormatUnverified") is True,
             "playerFailureClasses": [
                 x for x in (row.get("playerFailureClasses") or [])[:8]
@@ -1290,6 +1334,7 @@ def _provider_android_tv_emulator_observations(
             tuple(row.get("nativeHlsTopologyPatterns") or []),
             bool(row.get("nativeMovieTitleDebt")),
             row.get("nativeMoviePositiveStageDebt") or "none",
+            row.get("nativeTvMediaIdentityJoinGap") is True,
             row.get("nativeHardTimeoutObserved") is True,
             row.get("nativeExtractionPositiveObserved") is True,
             row.get("hlsPlaylist2xxNearProviderBudgetZeroObserved") is True,
@@ -1301,6 +1346,7 @@ def _provider_android_tv_emulator_observations(
     # extraction with unproven movie identity. Still retain distinct families.
     ordered = sorted(results, key=lambda row: (
         bool(row.get("nativeMovieTitleDebt")),
+        row.get("nativeTvMediaIdentityJoinGap") is True,
         row.get("nativeMoviePositiveStageDebt") != "none",
         row.get("nativeExtractionPositiveObserved") is True,
     ), reverse=True)
