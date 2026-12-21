@@ -583,7 +583,7 @@ jobs:
       # exact-source representative, observe current provider bytes and network
       # responses before spending the CPU FORCE budget. Never stage nine network
       # probes inside a bounded multi-provider guidance page.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: steps.page.outputs.count == '1' && steps.route.outputs.force_llm_needed == 'true' && steps.deterministic_force.outputs.ready != 'true'
         with:
           node-version: '24'
