@@ -9,10 +9,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from niakvio_brain_llm.mutation_guard import validate_mutations
+from niakvio_brain_llm.mutation_guard import validate_mutations, reject_introduced_identity_split_join
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.provider_context import published_provider_row
 from niakvio_brain_llm.repair_family import repair_family_descriptor
+from niakvio_brain_llm.strict_counts import trusted_count
 
 PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,159}$")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
@@ -94,8 +95,14 @@ def validate_current_provider_bloc_anchors(
         source = source[begin:first_core if first_core >= 0 else end]
     for mutation in blocs:
         find = mutation.get("find")
-        if not isinstance(find, str) or not find or source.count(find) != 1:
+        replace = mutation.get("replace")
+        if (not isinstance(find, str) or not find
+                or not isinstance(replace, str) or not replace
+                or source.count(find) != 1):
             raise ValueError(f"{provider}: provider_bloc find is absent or non-unique in current provider-owned bytes")
+        evolved = source.replace(find, replace, 1)
+        reject_introduced_identity_split_join(provider, source, evolved)
+        source = evolved
     return True
 
 
@@ -172,27 +179,20 @@ def load_force_memory(root: Path) -> set[tuple[str,str,str]]:
         provider=canon(row.get("providerId"))
         mutation_fp=str(row.get("mutationFingerprint") or "").strip().casefold()
         context_fp=str(row.get("mutationContextFingerprint") or "").strip().casefold()
-        # A missing legacy flag is NOT proof of executed child bytes.
-        # Rejected provider_bloc also requires a materialized mutation, not
-        # merely a proposed edit/old ignored generator file. This must match
-        # the planner and the adapter that project the same exact ledger.
+        # Old patch/Bloc failures missing materialization attestation
+        # remain history, not executed negative-memory authority.
         outcome=str(row.get("lastOutcome") or "").strip().casefold().replace("-","_")
         if (outcome in {"not_generated","profile_unavailable","accepted","verified","success"}
-            or row.get("executionObserved") is not True):
+            or row.get("executionObserved") is not True
+            or row.get("materializedMutationObserved") is not True
+            or row.get("causalExerciseObserved") is False):
             continue
-        summary=row.get("lastMutationSummary") or []
-        if row.get("materializedMutationObserved") is False:
-            continue
-        if (summary and all(
-            isinstance(item,dict) and item.get("scope")=="provider_bloc"
-            for item in summary
-        ) and row.get("materializedMutationObserved") is not True):
-            continue
+        failures = trusted_count(row.get("consecutiveFailures"))
         if (
             provider
             and re.fullmatch(r"[0-9a-f]{64}",mutation_fp)
             and re.fullmatch(r"[0-9a-f]{64}",context_fp)
-            and int(row.get("consecutiveFailures") or 0)>0
+            and failures > 0
         ):
             blocked.add((provider,mutation_fp,context_fp))
     return blocked
@@ -252,15 +252,19 @@ def sanitize(
             for value in (request.provider_context or {}).get("registered_patch_scripts") or []
             if str(value).strip()
         }
-        validate_mutations(
-            provider,
-            mutations,
-            allowed_patch_paths=registered,
-        )
         try:
+            validate_mutations(
+                provider,
+                mutations,
+                allowed_patch_paths=registered,
+            )
             validate_current_provider_bloc_anchors(niakvio_root, provider, mutations)
         except ValueError:
-            print(f"FIELD_BRAIN_FORCE_CURRENT_ANCHOR_REJECTED provider={provider}",
+            # One invalid or noncausal model hypothesis cannot suppress the
+            # other hypotheses in this provider's independent portfolio.
+            # No executed-negative receipt or publication authority is created.
+            print(f"FIELD_BRAIN_FORCE_MUTATION_REJECTED provider={provider} "
+                  "reason=invalid-or-semantic-noop executed=false",
                   file=sys.stderr, flush=True)
             continue
 

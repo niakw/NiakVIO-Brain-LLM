@@ -496,11 +496,18 @@ def http_observation(value):
 def media_observation(value, prefix_limit=65536):
     enums = {
         'signature': ({'unknown', 'mp4', 'ebml', 'mpegts', 'hls', 'html'}, 'unknown'),
+        # URL suffix / advertised container is a structural hint only. Accept
+        # closed enums, NEVER the actual URL, MIME parameters or private token.
+        'advertisedContainer': ({'unknown', 'aac', 'adts', 'mpegts', 'mp4', 'm3u8'}, 'unknown'),
         'readState': ({'not_read', 'data', 'empty', 'complete', 'error'}, 'not_read'),
         'cancelState': ({'not_requested', 'requested', 'complete', 'error'}, 'not_requested'),
     }
     result = {key: value[key] if isinstance(value.get(key), str) and value[key] in allowed else default
               for key, (allowed, default) in enums.items()}
+    # Backward-compatible sparse structural extension: do not add an unknown
+    # placeholder to historical media observations or exact-shape controls.
+    if result.get('advertisedContainer') == 'unknown':
+        result.pop('advertisedContainer', None)
     result['durationSeconds'] = count(value.get('durationSeconds'), 1209600) \
         if type(value.get('durationSeconds')) is int else None
     result['bytesSampled'] = count(value.get('bytesSampled'), prefix_limit)
@@ -790,6 +797,38 @@ def current_baseline_requires_proof_refresh(live):
             return False
         total += current_playable
     return total == playable
+
+
+def current_candidate_identity_gap(observations):
+    """Current exact-provider-JS media without independent title/episode proof.
+
+    This is NOT negative playback proof and never licenses mutation. It only
+    prevents a second current live transport probe from erasing the exact-JS
+    evidence that triggered a causal identity investigation.
+    """
+    for observation in observations or []:
+        if not isinstance(observation, dict):
+            continue
+        if str(observation.get("source") or "").strip() != "current-provider-retest-media":
+            continue
+        row = observation.get("value")
+        if not isinstance(row, dict) or row.get("source") != "same-js-current-retest":
+            continue
+        if any(row.get(key) is not False for key in (
+            "proofAuthority", "publicationAuthority", "nativePlaybackAuthority"
+        )):
+            continue
+        if (
+            type(row.get("playable")) is int and row["playable"] > 0
+            and type(row.get("verified")) is int and row["verified"] == 0
+            and set(row.get("identityReasons") or []) & {
+                "insufficient_identity_metadata",
+                "duration_incomplete_hls",
+                "duration_unavailable",
+            }
+        ):
+            return True
+    return False
 
 
 def observed_failure_class(current, live):

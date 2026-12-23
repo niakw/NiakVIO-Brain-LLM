@@ -3,7 +3,7 @@ import unittest
 from niakvio_brain_llm.contracts import RepairRequest
 from niakvio_brain_llm.niakvio_adapter import _provider_force_negative_memory
 from niakvio_brain_llm.live_evidence import non_improving_functions, verification_feedback
-from niakvio_brain_llm.prompting import build_force_prompt_payload
+from niakvio_brain_llm.prompting import build_force_prompt_payload, compact_force_portfolio_reservations
 
 
 class ForceExecutionFeedbackTests(unittest.TestCase):
@@ -58,6 +58,48 @@ class ForceExecutionFeedbackTests(unittest.TestCase):
         self.assertNotIn('function s(', joined)
         self.assertLessEqual(len(units), 4)
 
+    def test_compact_force_prompt_keeps_recent_reserved_hypotheses(self):
+        # Actual request observations contain all the same-run reservations.
+        # Test the same deterministic compactor invoked by the long prompt.
+        reserved = [{
+            "mutationFingerprint": f"{number:02x}" + "a"*62,
+            "lastMutationSummary": [{
+                "scope": "provider_bloc", "operation": "replace",
+                "family": f"test-family-{number}", "path": "synthetic/demo.js",
+            }],
+        } for number in range(1, 5)]
+        request = RepairRequest(
+            provider_id="demo", failure_class="chain_terminal_gap",
+            observations=[{
+                "stage": "force_portfolio", "source": "brain-force-portfolio-reservation",
+                "value": reserved,
+            }],
+        )
+        payload = build_force_prompt_payload(request)
+        before = payload["force_portfolio_reservations"]
+        self.assertEqual(len(before), 4, before)
+        self.assertEqual(
+            [x["mutationFingerprint"] for x in before],
+            [f"{number:02x}" + "a"*62 for number in range(1, 5)],
+        )
+        compact = compact_force_portfolio_reservations(before)
+        self.assertEqual(len(compact), 4, compact)
+        self.assertEqual(
+            [x["mutationFingerprintPrefix"] for x in compact],
+            [(f"{number:02x}" + "a"*62)[:16] for number in range(1, 5)],
+        )
+        self.assertEqual(
+            [x["reservedMechanisms"][0]["family"] for x in compact],
+            [f"test-family-{number}" for number in range(1, 5)],
+        )
+        self.assertTrue(all(x["reservation_not_execution"] is True for x in compact))
+        self.assertTrue(all("mutationFingerprint" not in x for x in compact))
+
+        import inspect
+        self.assertIn(
+            'payload["force_portfolio_reservations"] = compact_force_portfolio_reservations(',
+            inspect.getsource(build_force_prompt_payload),
+        )
 
     def test_decoded_repair_failure_rotates_only_without_real_fanout_progress(self):
         source = 'function classBlocks(html,cls){return String(html||"").slice(0,1);}'

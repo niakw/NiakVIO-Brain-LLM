@@ -2,13 +2,25 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 from .contracts import RepairRequest
+from .strict_counts import trusted_count
 
 ROLES = ("search", "detail", "episode", "player", "source", "api", "other")
 ROUTE_POLICIES = ("owned_only", "owned_plus_peer", "owned_plus_peer_generic")
 RECIPE_POLICIES = ("current_only", "current_plus_provider", "current_plus_provider_peer")
+
+STRATEGY_TO_PROFILE: dict[str, str] = {
+    "provider-owned-origin-header-and-domain-replay": "provider_origin_failover_v1",
+    "search-detail-player-terminal-traversal": "proven_route_terminal_traversal_v1",
+    "terminal-media-extractor-with-playback-validation": "chain_terminal_extractor_v1",
+    "same-provider-candidate-program-replay": "retained_candidate_replay_v1",
+    "proven-request-program-and-terminal-extraction": "player_media_extractor_v1",
+    "discover-api-from-current-page-and-bundles": "search_contract_inference_v1",
+    "bind-catalogue-result-to-requested-identity": "identity_alias_search_traversal_v1",
+}
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "provider-owned-origin-header-and-domain-replay": {
@@ -110,15 +122,19 @@ def blocks_advisor_experiment(row: dict[str, Any]) -> bool:
     outcome = canon(row.get("lastOutcome"))
     if outcome in {"profile-unavailable", "not-generated"} and row.get("executionObserved") is not True:
         return False
-    try:
-        failures = int(row.get("consecutiveFailures") or 0)
-    except (TypeError, ValueError):
-        return False
+    failures = trusted_count(row.get("consecutiveFailures"))
     return failures > 0 and outcome not in {"accepted", "verified", "success"}
 
 
 def failed_advisor_fingerprints(request: RepairRequest) -> set[str]:
-    history = (request.provider_context or {}).get("advisor_experiment_history")
+    context = getattr(request, "provider_context", None)
+    if not isinstance(context, dict):
+        try:
+            request_dict = request.to_dict()
+        except (AttributeError, TypeError):
+            request_dict = {}
+        context = request_dict.get("provider_context") if isinstance(request_dict, dict) else {}
+    history = (context or {}).get("advisor_experiment_history")
     if not isinstance(history, list):
         return set()
     out: set[str] = set()
@@ -132,6 +148,114 @@ def failed_advisor_fingerprints(request: RepairRequest) -> set[str]:
             continue
         out.add(fp)
     return out
+
+
+_GENERATION_SUFFIX = re.compile(r"_g[0-9]+$")
+
+
+def executor_profile(value: object) -> str:
+    profile = str(value or "").strip().casefold()
+    if profile in STRATEGY_TO_PROFILE.values():
+        return profile
+    base = _GENERATION_SUFFIX.sub("", profile)
+    return base if base in STRATEGY_TO_PROFILE.values() else ""
+
+
+def _strong_causal_stall(row: dict[str, Any]) -> bool:
+    if row.get("executionObserved") is not True or row.get("causalExerciseObserved") is not True:
+        return False
+    if not blocks_advisor_experiment(row):
+        return False
+    delta = row.get("networkExecutionDelta")
+    if not isinstance(delta, dict):
+        return False
+    numeric_zero = (
+        int(delta.get("providerRequestDelta") or 0) == 0
+        and int(delta.get("successfulProviderRequestDelta") or 0) == 0
+        and int(delta.get("networkFailureDelta") or 0) == 0
+        and int(delta.get("stageRankDelta") or 0) == 0
+    )
+    no_frontier = (
+        not delta.get("newMethods")
+        and not delta.get("newStages")
+        and not delta.get("newResponseKinds")
+        and not delta.get("newPlayerResponseFields")
+        and delta.get("stageAdvanced") is not True
+    )
+    buckets = delta.get("statusBucketDelta")
+    buckets_zero = (
+        not isinstance(buckets, dict)
+        or all(int(value or 0) == 0 for value in buckets.values())
+    )
+    return numeric_zero and no_frontier and buckets_zero
+
+
+def profile_for_strategy(strategy: object) -> str:
+    return STRATEGY_TO_PROFILE.get(canon(strategy), "")
+
+
+def exhausted_advisor_profiles(
+    request: RepairRequest,
+    *,
+    threshold: int = 3,
+) -> set[str]:
+    """Profiles with enough distinct executed advisor failures to require rotation."""
+    context = getattr(request, "provider_context", None)
+    if not isinstance(context, dict):
+        try:
+            request_dict = request.to_dict()
+        except (AttributeError, TypeError):
+            request_dict = {}
+        context = request_dict.get("provider_context") if isinstance(request_dict, dict) else {}
+    history = (context or {}).get("advisor_experiment_history")
+    if not isinstance(history, list):
+        return set()
+    required = max(1, int(threshold))
+    by_profile: dict[str, set[str]] = {}
+    strong_stalls: set[str] = set()
+    for row in history:
+        if not isinstance(row, dict) or not blocks_advisor_experiment(row):
+            continue
+        profile = executor_profile(row.get("profile"))
+        if not profile:
+            continue
+        if _strong_causal_stall(row):
+            strong_stalls.add(profile)
+        fp = str(row.get("llmAdvisorExperimentFingerprint") or "").strip().casefold()
+        if len(fp) == 64 and all(ch.isdigit() or ch in "abcdef" for ch in fp):
+            token = f"llm:{fp}"
+        elif row.get("executionObserved") is True:
+            # Deterministic executor generations are real causal evidence too.
+            # Keep the raw profile so g2/g3/g4/g5 remain distinct executions
+            # while all normalize to the same executor family.
+            token = (
+                "runtime:"
+                f"{str(row.get('profile') or '').strip().casefold()}:"
+                f"{int(row.get('experimentGeneration') or 0)}:"
+                f"{int(row.get('experimentVariant') or 0)}"
+            )
+        else:
+            continue
+        by_profile.setdefault(profile, set()).add(token)
+    return strong_stalls | {
+        profile
+        for profile, executions in by_profile.items()
+        if len(executions) >= required
+    }
+
+
+def strategy_profile_exhausted(request: RepairRequest, strategy: object) -> bool:
+    profile = profile_for_strategy(strategy)
+    return bool(profile and profile in exhausted_advisor_profiles(request))
+
+
+def available_advisor_strategies(request: RepairRequest) -> list[str]:
+    exhausted = exhausted_advisor_profiles(request)
+    return [
+        strategy
+        for strategy, profile in STRATEGY_TO_PROFILE.items()
+        if profile not in exhausted
+    ]
 
 
 # Keep the original private selector entry point for existing integrations.

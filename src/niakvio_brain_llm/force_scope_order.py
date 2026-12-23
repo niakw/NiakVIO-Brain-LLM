@@ -5,6 +5,36 @@ which scope to TRY, never publication or playback authority.
 """
 from __future__ import annotations
 
+def diagnostic_only_route(route) -> bool:
+    """Stop FORCE from inventing provider mutations for unresolved causal owners.
+
+    LLM diagnosis is a planning outcome, not a scope grant. A route that asks
+    for diagnostic reasoning while permitting code mutations is contradictory
+    and must fail closed instead of silently rewriting current provider bytes.
+    """
+    if getattr(route, "mode", "") != "llm_diagnose":
+        return False
+    if getattr(route, "allowed_mutations", None):
+        raise ValueError("llm_diagnose cannot authorize FORCE mutations")
+    return True
+
+
+def non_mutating_probe_route(route) -> bool:
+    """A probe/skip/advisor routing decision has no provider patch authority.
+
+    Do not run the FORCE patch/bloc fallback when the causal router explicitly
+    asks for more observations or declares that no reasoning is required.
+    Validated family replay and deterministic executable mechanisms are kept
+    separate and may still enter their own checked paths.
+    """
+    mode = str(getattr(route, "mode", "") or "")
+    if mode not in {"probe", "skip", "deterministic_advisor"}:
+        return False
+    if getattr(route, "allowed_mutations", None):
+        raise ValueError("non-mutating Brain probe/skip route cannot authorize provider patch")
+    return True
+
+
 def select_force_scopes(request) -> list[str]:
     context = request.provider_context or {}
     allowed = set(request.allowed_mutations or [])

@@ -47,6 +47,7 @@ for token in (
     'budget_seconds = min(budget_cap, 600)',
     "force_validation_feedback",
     "FIELD_BRAIN_FORCE_SCOPE_FEEDBACK",
+    '"advisor_memory_sources": len(advisor_memory_payloads)',
     "window-local edit in the same scope or abstain",
     "force provider budget exhausted",
     "candidate budget exhausted",
@@ -54,6 +55,9 @@ for token in (
     assert token in src, token
 
 assert 'parser.add_argument("--advisor-only", action="store_true")' in route
+assert '"--advisor-memory"' in route
+assert "supplemental_memory=advisor_memory_payloads" in route
+assert '"advisor_memory_sources": len(advisor_memory_payloads)' in route
 assert "request.advisor_only = bool(args.advisor_only)" in route
 assert "--mode brain \\" in wf
 assert "--advisor-only \\" in wf
@@ -67,13 +71,17 @@ assert "FIELD_NIAKVIO_FORCE_MUTATIONS_READY ready=false" in wf
 
 assert "-c 8192" in wf
 assert "Qwen/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M" in wf
-assert "--model qwen2.5-coder-3b" in wf
+assert 'default: "qwen25-coder-3b"' in wf
+assert 'model="qwen2.5-coder-3b"' in wf
+assert '--model "${{ steps.model_profile.outputs.model }}"' in wf
 assert "-np 1" in wf
 assert "--workers 1" in wf
 assert "--advisor-only" in wf
 assert "--max-tokens 512" in wf
-assert "--timeout-seconds 180" in wf
-assert "--force-provider-budget-seconds 600" in wf
+assert 'force_timeout=180' in wf
+assert 'provider_budget=600' in wf
+assert '--timeout-seconds "${{ steps.model_profile.outputs.force_timeout }}"' in wf
+assert '--force-provider-budget-seconds "${{ steps.model_profile.outputs.provider_budget }}"' in wf
 assert wf.index("-np 1") < wf.index("--workers 1")
 
 print("bounded concurrent private-guidance batch contract passed")

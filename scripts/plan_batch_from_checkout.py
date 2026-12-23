@@ -19,6 +19,7 @@ from niakvio_brain_llm.document_memory import DocumentStore
 from niakvio_brain_llm.niakvio_adapter import request_from_checkout
 from niakvio_brain_llm.orchestrator import BrainOrchestrator
 from niakvio_brain_llm.planner import BrainPlanner
+from niakvio_brain_llm.strict_counts import trusted_count
 from niakvio_brain_llm.prompting import repeated_live_binding_rejection
 from niakvio_brain_llm.retrieval import ExperienceStore
 from niakvio_brain_llm.repair_family import repair_family_descriptor, select_family_wave
@@ -92,6 +93,27 @@ def force_rejected_unit_hashes(observations) -> list[str]:
     return values[-4:]
 
 
+
+def force_rejected_error_hashes(error: Exception | None) -> list[str]:
+    """Retain exact-source negative identities from a failed correction chain.
+
+    Provider source and model replacement bytes never leave the local sandbox.
+    Only bounded validated SHA-256 unit identities cross portfolio boundaries.
+    """
+    if error is None:
+        return []
+    previous = getattr(error, "rejected_unit_sha256s", ())
+    if not isinstance(previous, (list, tuple, set)):
+        previous = ()
+    candidates = [*previous, getattr(error, "rejected_unit_sha256", "")]
+    hashes: list[str] = []
+    for raw in candidates:
+        value = str(raw or "").strip().casefold()
+        if re.fullmatch(r"[0-9a-f]{64}", value) and value not in hashes:
+            hashes.append(value)
+    return hashes[-4:]
+
+
 def force_portfolio_rejected_feedback(hashes) -> list[dict]:
     """Carry only source fingerprints, never rejected provider bytes, to later hypotheses."""
     rows = []
@@ -154,6 +176,13 @@ def main() -> int:
     parser.add_argument("--niakvio-root", required=True)
     parser.add_argument("--experience", required=True)
     parser.add_argument("--extra-experience", action="append", default=[])
+    parser.add_argument(
+        "--advisor-memory",
+        type=Path,
+        action="append",
+        default=[],
+        help="Additional sanitized NiakVIO negative Learning/Repair memory visible to advisor routing.",
+    )
     parser.add_argument("--documents", required=True)
     parser.add_argument("--extra-documents", action="append", default=[])
     parser.add_argument("--mode", choices=("repair", "diagnostic", "brain"), default="repair")
@@ -209,6 +238,12 @@ def main() -> int:
         help="Model override; otherwise use the selected backend's environment setting and default.",
     )
     args = parser.parse_args()
+    advisor_memory_payloads = []
+    for path in args.advisor_memory:
+        value = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError(f"advisor memory must be a JSON object: {path}")
+        advisor_memory_payloads.append(value)
     live_evidence = json.loads(args.live_evidence.read_text()) if args.live_evidence else None
     if live_evidence is not None:
         import subprocess
@@ -319,11 +354,15 @@ def main() -> int:
                     continue
                 provider_failure_burden[provider_id] = (
                     provider_failure_burden.get(provider_id, 0)
-                    + max(0, int(raw.get("consecutiveFailures") or 0))
+                    + trusted_count(raw.get("consecutiveFailures"))
                 )
         for census_row in selected:
             provider_id = str(census_row.get("provider") or "").strip()
-            request = request_from_checkout(args.niakvio_root, provider_id)
+            request = request_from_checkout(
+                args.niakvio_root,
+                provider_id,
+                supplemental_memory=advisor_memory_payloads,
+            )
             request_cache[provider_id] = request
             wave_rows.append({
                 **dict(census_row),
@@ -437,6 +476,7 @@ def main() -> int:
     def _force_rejection_reason(exc: Exception) -> str:
         message = str(exc).casefold()
         for needle, code in (
+            ("reserved earlier in portfolio", "portfolio_reserved"),
             ("blocked by executed negative memory", "executed_negative_memory"),
             ("missing or oversized", "missing_or_oversized"),
             ("placeholder or synthetic", "placeholder_or_synthetic"),
@@ -578,11 +618,15 @@ def main() -> int:
             reason = _force_rejection_reason(exc)
             retry_request = copy.deepcopy(request)
             instructions = {
+                "portfolio_reserved": (
+                    "this candidate is already reserved in this same-run portfolio but has "
+                    "not necessarily executed. Select a distinct current-byte mechanism or "
+                    "abstain; a changed diagnosis or confidence is not a new edit"
+                ),
                 "executed_negative_memory": (
-                    "this exact candidate was already executed and rejected, or reserved earlier "
-                    "in this portfolio; use the negative memory to change the causal mechanism "
-                    "and produce a materially different current-byte edit, or abstain. Renaming "
-                    "the diagnosis or changing confidence does not create a new candidate"
+                    "this exact candidate was executed and rejected in a prior sandbox; "
+                    "use bounded negative evidence to choose a materially different "
+                    "current-byte mechanism or abstain. Do not claim a new execution"
                 ),
                 "syntax_error": (
                     "previous edit broke syntax; change only one complete expression "
@@ -651,8 +695,11 @@ def main() -> int:
                     "replace that binding and make the repair behavior explicit instead of deleting it"
                 ),
                 "causally_empty_deletion": (
-                    "previous traversal repair only deleted existing logic; add or replace concrete "
-                    "route/player/terminal traversal behavior on the selected unit, or abstain"
+                    "previous traversal repair erased live media-producing behavior. Preserve the "
+                    "current resolver/crawler and terminal streams push/return paths; a guard-only "
+                    "episode/identity condition is not a repair. Add an evidenced alternative "
+                    "terminal producer or change a causal lookup/reader step without deleting "
+                    "existing producers. If no current evidence supports one, abstain"
                 ),
             }
             feedback = {
@@ -721,6 +768,15 @@ def main() -> int:
         def _run_validation_chain(request, first_exc: ValueError):
             current_request = request
             current_exc = first_exc
+            rejected_hashes = force_rejected_error_hashes(first_exc)
+
+            def _retain_error_hashes(error: ValueError) -> ValueError:
+                retained = list(dict.fromkeys([
+                    *rejected_hashes, *force_rejected_error_hashes(error)
+                ]))[-4:]
+                error.rejected_unit_sha256s = retained
+                return error
+
             if max_validation_corrections <= 0:
                 print(
                     "FIELD_BRAIN_FORCE_SPECULATIVE_FAST_FAIL "
@@ -728,7 +784,7 @@ def main() -> int:
                     "retry=validation-suppressed",
                     flush=True,
                 )
-                return None, first_exc
+                return None, _retain_error_hashes(first_exc)
             for correction_index in range(1, max_validation_corrections + 1):
                 retry_request = _validation_feedback(
                     current_request,
@@ -744,8 +800,9 @@ def main() -> int:
                 except ValueError as validation_exc:
                     current_request = retry_request
                     current_exc = validation_exc
+                    rejected_hashes.extend(force_rejected_error_hashes(validation_exc))
                     if correction_index >= max_validation_corrections:
-                        return None, validation_exc
+                        return None, _retain_error_hashes(validation_exc)
                     continue
                 except Exception as retry_exc:
                     print(
@@ -757,8 +814,8 @@ def main() -> int:
                     # A transport timeout while correcting an already-invalid edit
                     # must not erase the causal local rejection. The next portfolio
                     # hypothesis needs the no-op/syntax/window reason to diversify.
-                    return None, current_exc
-            return None, current_exc
+                    return None, _retain_error_hashes(current_exc)
+            return None, _retain_error_hashes(current_exc)
 
         try:
             outcome = _run_once(
@@ -804,7 +861,11 @@ def main() -> int:
 
     def plan_one(position: int, census_row: dict) -> list[dict]:
         provider = str(census_row["provider"])
-        request = request_cache.get(provider) or request_from_checkout(args.niakvio_root, provider)
+        request = request_cache.get(provider) or request_from_checkout(
+            args.niakvio_root,
+            provider,
+            supplemental_memory=advisor_memory_payloads,
+        )
         if live_evidence is not None and live_evidence.get("provider") == provider:
             from niakvio_brain_llm.live_context_ingest import attach_live_runtime_evidence
             current = attach_live_runtime_evidence(
@@ -819,6 +880,28 @@ def main() -> int:
                 f"historical_positive_overridden={str(current['historical_prior_overridden']).lower()}",
                 flush=True,
             )
+            # Log source-free current causal facts, never raw provider hosts,
+            # paths, response bodies, credentials or private memory. This
+            # differentiates an upstream transport/no-source gap from a parser
+            # gap before another costly CPU FORCE portfolio is attempted.
+            from niakvio_brain_llm.current_evidence import current_causal_signatures
+            causal = current_causal_signatures(
+                (request.provider_context or {}).get("live_runtime_evidence")
+            )
+            stage_codes = ",".join(causal["observed_stages"]) or "none"
+            signal_codes = ",".join(causal["signals"]) or "none"
+            kind_codes = ",".join(
+                f"{key}:{value}" for key, value in
+                sorted(causal["response_kinds"].items())
+            ) or "none"
+            print(
+                "FIELD_BRAIN_LIVE_CAUSAL_TRACE "
+                f"provider={provider} stages={stage_codes} "
+                f"signals={signal_codes} response_kinds={kind_codes} "
+                f"failed_fixtures={causal['failed_fixtures']} "
+                "source_content_logged=false proof_authority=false",
+                flush=True,
+            )
         request.advisor_only = bool(args.advisor_only)
         max_hypotheses = max(
             1,
@@ -830,6 +913,94 @@ def main() -> int:
         planned: list[dict] = []
 
         if args.mode == "repair" and not args.advisor_only:
+            from niakvio_brain_llm.routing import route_request
+            from niakvio_brain_llm.force_scope_order import (
+                diagnostic_only_route, non_mutating_probe_route,
+            )
+            causal_route = route_request(request, store)
+            if non_mutating_probe_route(causal_route):
+                # Real routing may require an observational experiment before
+                # any fix. Never silently replace a probe or healthy skip with
+                # a guessed provider_patch/provider_bloc synthesis portfolio.
+                # Such observations are not "fixed" or even model diagnoses.
+                print(
+                    "FIELD_BRAIN_FORCE_PROBE_ONLY "
+                    f"provider={provider} mode={causal_route.mode} "
+                    "scopes=none model_executed=false mutation_authority=false",
+                    flush=True,
+                )
+                return [{
+                    "position": position,
+                    "hypothesis_index": 1,
+                    "provider": provider,
+                    "status": request.status,
+                    "failure_class": request.failure_class,
+                    "repair_family": repair_family_descriptor(request),
+                    "ok": True,
+                    "routing": causal_route.to_dict(),
+                    "proposal": None,
+                    "probe_only": True,
+                    "model_executed": False,
+                    "provider_mutation_authority": False,
+                }]
+            if diagnostic_only_route(causal_route):
+                # Real native extraction/transport evidence may establish that
+                # media exists without identifying the repair owner. FORCE's
+                # historical scope-order fallback used to manufacture a
+                # provider_patch/provider_bloc scope here, wasting local LLM
+                # budget and hiding missing Core/client/HLS proof behind a
+                # provider synthesis timeout. Diagnose once with no edits.
+                strategy = re.sub(
+                    r"[^a-z0-9_-]", "_",
+                    str(causal_route.strategy or "").strip().casefold(),
+                )[:95] or "unclassified"
+                print(
+                    "FIELD_BRAIN_FORCE_DIAGNOSTIC_ONLY "
+                    f"provider={provider} strategy={strategy} "
+                    "scopes=none mutation_authority=false",
+                    flush=True,
+                )
+                try:
+                    outcome = orchestrator.run(request, compact_force=False)
+                    if outcome.routing.mode != "llm_diagnose":
+                        raise RuntimeError("causal routing drift during diagnosis")
+                    proposal = outcome.proposal
+                    if proposal is not None and proposal.mutations:
+                        raise RuntimeError("diagnostic model emitted unauthorized mutations")
+                    result = _row(position, 1, provider, request, outcome)
+                    result["diagnostic_only"] = True
+                    result["provider_mutation_authority"] = False
+                    bundle = (request.provider_context or {}).get("published_bundle") or {}
+                    digest = str(bundle.get("sha256") or "").strip().lower() if isinstance(bundle, dict) else ""
+                    result["diagnostic_exact_bundle_sha256"] = (
+                        digest if re.fullmatch(r"[0-9a-f]{64}", digest) else ""
+                    )
+                    return [result]
+                except Exception as exc:
+                    print(
+                        "FIELD_BRAIN_FORCE_DIAGNOSIS_STALLED "
+                        f"provider={provider} error={type(exc).__name__} "
+                        "mutation_authority=false",
+                        flush=True,
+                    )
+                    return [{
+                        "position": position,
+                        "hypothesis_index": 1,
+                        "provider": provider,
+                        "status": request.status,
+                        "failure_class": request.failure_class,
+                        "repair_family": repair_family_descriptor(request),
+                        "ok": False,
+                        "routing": causal_route.to_dict(),
+                        "diagnostic_only": True,
+                        "provider_mutation_authority": False,
+                        "diagnostic_exact_bundle_sha256": (
+                            str(((request.provider_context or {}).get("published_bundle") or {}).get("sha256") or "").lower()
+                            if re.fullmatch(r"[0-9a-f]{64}", str(((request.provider_context or {}).get("published_bundle") or {}).get("sha256") or "").lower())
+                            else ""
+                        ),
+                        "error": type(exc).__name__ + ": causal diagnosis not completed",
+                    }]
             scopes = _force_scope_order(request)
             budget_cap = max(60, min(int(args.force_provider_budget_seconds), 900))
             failure_key = str(request.failure_class or "").strip().casefold().replace("-", "_")
@@ -919,7 +1090,10 @@ def main() -> int:
                         }
                     )
                 ][:12]
-                rejected_feedback = force_portfolio_rejected_feedback(rejected_hashes)
+                rejected_feedback = force_portfolio_rejected_feedback([
+                    *force_rejected_unit_hashes(request.observations),
+                    *(rejected_hashes or []),
+                ])
                 request.observations = [feedback, *rejected_feedback, *retained]
                 negative_memory_rows = sum(
                     1
@@ -992,6 +1166,7 @@ def main() -> int:
                 last_row: dict | None = None
                 scope_trace: list[dict[str, object]] = []
                 selected_row: dict | None = None
+                rejected_hashes_seen: list[str] = []
 
                 for scope in scopes:
                     if time.monotonic() >= candidate_deadline:
@@ -1018,6 +1193,7 @@ def main() -> int:
                     )
                     if error is not None:
                         last_error = error
+                        rejected_hashes_seen.extend(force_rejected_error_hashes(error))
                         rejection_reason = _force_rejection_reason(error)
                         scope_trace.append({
                             "scope": scope,
@@ -1085,10 +1261,11 @@ def main() -> int:
                             if last_error is not None
                             else "abstain"
                         )
-                        rejected_hashes = (
-                            list(last_row.get("_force_rejected_unit_sha256s") or [])
-                            if isinstance(last_row, dict) else []
-                        )
+                        rejected_hashes = list(dict.fromkeys([
+                            *(list(last_row.get("_force_rejected_unit_sha256s") or [])
+                              if isinstance(last_row, dict) else []),
+                            *rejected_hashes_seen,
+                        ]))[-4:]
                         _carry_force_portfolio_feedback(
                             continuation_reason,
                             candidate_index,
@@ -1311,6 +1488,7 @@ def main() -> int:
         "routing_modes": dict(sorted(routing_modes.items())),
         "ordered_by": "evidence_depth",
         "experience_sources": 1 + len(args.extra_experience),
+        "advisor_memory_sources": len(advisor_memory_payloads),
         "validatedFamilyExperiences": len(family_experiences),
         "familyWaveEnabled": family_wave_enabled,
         "familyWaveInputProviders": len(selected_before_family_wave),

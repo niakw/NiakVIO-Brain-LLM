@@ -111,6 +111,55 @@ def _require_http_url(value: Any) -> None:
     if host.endswith(".example") or host in {"example.com", "localhost"}:
         raise ValueError("URL mutation value cannot use a placeholder host")
 
+
+# Conservative, bounded literal-regex equivalence: [: =] and [= :] have
+# identical matching sets. Do not normalize escaped classes or regex order
+# outside plain unescaped character classes.
+_SAFE_LITERAL_CLASS = re.compile(r"\[([A-Za-z0-9_=:.,]{2,24})\]")
+_SIMPLE_IDENTITY_JOIN = re.compile(
+    r"""\.split\(\s*(?P<quote>["'])(?P<separator>[^"'\\]{1,24})(?P=quote)\s*\)"""
+    r"""\s*\.join\(\s*(?P=quote)(?P=separator)(?P=quote)\s*\)?"""
+)
+
+
+def reject_regex_class_noop(provider_id: str, find: str, replace: str) -> None:
+    if not any(token in find and token in replace
+               for token in (r"\s", r"\w", r"\d", r"\b")):
+        return
+
+    def normalized(text: str) -> str:
+        return _SAFE_LITERAL_CLASS.sub(
+            lambda hit: "[" + "".join(sorted(set(hit.group(1)))) + "]",
+            text,
+        )
+
+    if find != replace and normalized(find) == normalized(replace):
+        raise ValueError(f"{provider_id}: provider_bloc regex class semantic no-op")
+
+
+def reject_introduced_identity_split_join(
+    provider_id: str, before: str, after: str
+) -> None:
+    """Reject model edits that turn escaped-path decoding into an identity.
+
+    Evaluate the full provider-owned source after a single anchored edit:
+    models may supply only a substring ending before the .split call.
+    """
+    def identities(source: str) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for match in _SIMPLE_IDENTITY_JOIN.finditer(source):
+            expression = match.group(0)
+            counts[expression] = counts.get(expression, 0) + 1
+        return counts
+
+    old = identities(before)
+    for expression, count in identities(after).items():
+        if count > old.get(expression, 0):
+            raise ValueError(
+                f"{provider_id}: provider_bloc introduces ineffective split/join identity"
+            )
+
+
 def validate_mutation(
     provider_id: str,
     mutation: dict[str, Any],
@@ -159,6 +208,7 @@ def validate_mutation(
             raise ValueError("provider_bloc find/replace is missing or oversized")
         if find == replace:
             raise ValueError("provider_bloc mutation is a no-op")
+        reject_regex_class_noop(provider_id, find, replace)
         _reject_placeholders(find)
         _reject_placeholders(replace)
         _reject_synthetic_urls(replace)

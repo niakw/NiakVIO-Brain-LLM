@@ -48,6 +48,30 @@ class MutationGuardTests(unittest.TestCase):
             "replace": replace,
         })
 
+
+    def test_regex_equivalent_force_mutation_is_not_causal(self):
+        old = r'\s*["' + "'" + r']?\s*[:=]\s*'
+        new = r'\s*["' + "'" + r']?\s*[=:]\s*'
+        proposal = {"scope": "provider_bloc", "operation": "upsert",
+                    "family": "catalogue_html_embed", "find": old, "replace": new}
+        with self.assertRaisesRegex(ValueError, "semantic no-op"):
+            validate_mutation("corsflix", proposal)
+        validate_mutation("corsflix", {**proposal, "replace": new.replace("[=:]", "[:;]")})
+
+    def test_identity_split_join_is_rejected_against_entire_owned_js(self):
+        from niakvio_brain_llm.mutation_guard import reject_introduced_identity_split_join
+        source = r'function extract(s){return s.split("\\/").join("/").replace(/x/g,"");}'
+        find = r'\\/").join("/").replace('
+        replacement = r'/").join("/").replace('
+        self.assertEqual(source.count(find), 1)
+        after = source.replace(find, replacement, 1)
+        self.assertIn('.split("/").join("/")', after)
+        with self.assertRaisesRegex(ValueError, "ineffective split/join identity"):
+            reject_introduced_identity_split_join("moiflix", source, after)
+        reject_introduced_identity_split_join(
+            "moiflix", source, source.replace(find, r'/").join(":").replace(', 1)
+        )
+
     def test_provider_data_set_allowed(self):
         validate_mutation("demo", {
             "scope": "provider_data",

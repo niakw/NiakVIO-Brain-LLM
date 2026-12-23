@@ -11,14 +11,23 @@ import time
 from typing import Any
 
 from .backend import ModelBackend
-from .advisor_experiments import experiment_fingerprint, failed_advisor_fingerprints, next_advisor_experiment
+from .advisor_experiments import (
+    available_advisor_strategies,
+    exhausted_advisor_profiles,
+    experiment_fingerprint,
+    failed_advisor_fingerprints,
+    next_advisor_experiment,
+    profile_for_strategy,
+    strategy_profile_exhausted,
+)
 from .source_units import javascript_function_end as _deterministic_function_end, javascript_if_block_span
 from .contracts import RepairProposal, RepairRequest
+from .strict_counts import trusted_count
 from .document_memory import DocumentStore
 from .mutation_guard import validate_mutations
 from .policy import build_mutation_policy
 from .priors import build_causal_prior
-from .prompting import _force_edit_units, _force_source_windows, _force_structural_focus_keywords, _force_window_kwargs_for_request, build_force_prompt_payload, build_prompt_payload, selectable_force_units, rejected_force_unit_hashes
+from .prompting import _force_edit_units, _force_source_windows, _force_structural_focus_keywords, _force_window_kwargs_for_request, build_force_prompt_payload, build_prompt_payload, _source_contract_prompt_witness, selectable_force_units, rejected_force_unit_hashes
 from .retrieval import ExperienceStore
 from .schema import REPAIR_PROPOSAL_SCHEMA, advisor_schema_for, compact_force_schema_for, proposal_schema_for
 from .verification_plan import recommended_tests
@@ -36,7 +45,7 @@ Never mutate outside allowed_mutations or touch forbidden_mutations.
 If mutation_policy forbids mutation, mutations must be empty.
 Never invent placeholder URLs, example domains, fake endpoints, fake diffs or unobserved current facts.
 If a fresh value required for a patch is absent, abstain and request the exact diagnostic/probe needed.
-Prefer the smallest causal change.\nFor provider-layer repairs, also propose an abstract experiment spec. It may only steer existing deterministic sandbox knobs: route_policy, recipe_policy, role_order, terminal_only, alias_search, response_salvage, document_request_mining, session_bootstrap, max_depth, max_pages, max_embeds, and max_recipe_passes. Never put URLs, routes, headers, tokens, cookies, source text, diffs, or private-memory text in experiment. Different specs are distinct hypotheses even inside the same strategy family.\nWhen advisor_only context contains provider_context.advisor_experiment_history, those rows are negative execution memory. Keep any high-confidence strategy_prior unchanged, but materially vary the experiment from exhausted advisor attempts; do not deliberately repeat a failed experiment fingerprint. Prefer changes that target the recorded lastReason or observed pipeline stage.\nprovider_context.published_bundle is the exact generated bundle referenced by NiakVIO manifest.json. Treat it as read-only current-byte evidence: compare its providerBlocks against registered_patch_sources/authored_module/override to locate projection or runtime drift, but NEVER target providers/*.js or provider-disabled/*.js as a mutation path.\n\nMutation DSL:
+Prefer the smallest causal change. Reject mere regex character-class reordering and self-canceling split/join substitutions: they do not restore terminal media. If current source offers no causally distinct executable change, abstain instead of manufacturing an edit.\nFor provider-layer repairs, also propose an abstract experiment spec. It may only steer existing deterministic sandbox knobs: route_policy, recipe_policy, role_order, terminal_only, alias_search, response_salvage, document_request_mining, session_bootstrap, max_depth, max_pages, max_embeds, and max_recipe_passes. Never put URLs, routes, headers, tokens, cookies, source text, diffs, or private-memory text in experiment. Different specs are distinct hypotheses even inside the same strategy family.\nWhen advisor_only context contains provider_context.advisor_experiment_history, those rows are negative execution memory. Keep any high-confidence strategy_prior unchanged, but materially vary the experiment from exhausted advisor attempts; do not deliberately repeat a failed experiment fingerprint. Prefer changes that target the recorded lastReason or observed pipeline stage.\nprovider_context.published_bundle is the exact generated bundle referenced by NiakVIO manifest.json. Treat it as read-only current-byte evidence: compare its providerBlocks against registered_patch_sources/authored_module/override to locate projection or runtime drift, but NEVER target providers/*.js or provider-disabled/*.js as a mutation path.\n\nMutation DSL:
 - provider_data paths are relative to provider-overrides.json > provider_patches[provider_id], never file paths.
 - provider_patch may target only an already-registered scripts/provider_patches/* Bloc listed in provider_context.registered_patch_scripts.
 - provider_bloc may request one bounded managed runtime Bloc synthesized from current provider-owned runtime bytes; it supplies family + exact unique find + replace, never a file path or Python source.
@@ -49,14 +58,28 @@ evidence, mutations, experiment, tests, abstain and abstain_reason.
 ADVISOR_SYSTEM_PROMPT = """NiakVIO Brain advisor. JSON only.
 Return exactly: provider_id, strategy, confidence, target_layer, experiment, abstain, abstain_reason.
 Never return mutations, source text, evidence, tests, URLs, routes, headers, tokens, cookies or private-memory text.
-Keep the high-confidence causal strategy/layer exactly when constrained by schema.
+Keep the high-confidence causal layer exactly when constrained by schema. Keep strategy too unless provider_context.exhausted_advisor_profiles proves its executor exhausted.
+When exhausted_advisor_profiles is non-empty, NEVER propose a strategy whose installed executor is in that list. Choose a different strategy allowed by the schema, or abstain if current evidence cannot justify one.
 experiment is the only provider guidance payload: use only the abstract deterministic sandbox knobs allowed by the schema.
 Abstain only if current evidence cannot justify a distinct bounded experiment."""
+
+ADVISOR_SOURCE_CONTRACT_SYSTEM_PROMPT = """NiakVIO Brain source-contract challenger. JSON only.
+Return exactly: provider_id, strategy, confidence, target_layer, experiment, abstain, abstain_reason.
+The top-level source_contract_witness is an independently observed source shape,
+strictly matched to an official Android TV pre-player failure. It is NOT
+client playback, identity, a verified domain, or permission to mutate.
+If it contradicts a high-confidence historical strategy_prior, DO NOT
+copy that old strategy simply because its confidence was high. Re-evaluate
+the causal layer; propose a distinct diagnostic strategy or abstain.
+Never invent URLs, titles, routes, hosts, signed media or token resolvers.
+Return no mutations, code, tests or raw evidence. Treat failed experiments
+as negatives. A new strategy label is NOT executable until a reusable Bloc
+is separately compiled, materially tested and validated. Publication=false."""
 
 COMPACT_FORCE_SYSTEM_PROMPT = """NiakVIO Brain Force. JSON only:
 {"edit":<one provider-local edit or null>,"abstain_reason":"<short>"}
 Use current evidence and editable_units for proof. same_provider_execution_prior is the only bounded historical implementation exception: it may guide mechanism shape for this same provider when current provider-owned observations show progress, but it never proves a route, host, response or media is current. Current replay must revalidate it.
-Historical memory fields are planning priors only: retrieved_strategy_memory is abstract validated strategy; retrieved_structured_provider_memory is same-provider route-free ProviderBase/Lego mechanism shape; retrieved_document_hints is sanitized Markdown/private-chat context; retrieved_executed_negative_memory is a same-provider edit/fingerprint that executed without decoded gain. Use these only to choose a materially different current-byte mechanism. Never copy historical literals or treat memory as current proof, and never repeat an identical executed-negative edit without new causal evidence.
+Historical memory fields are planning priors only: retrieved_strategy_memory is abstract validated strategy; retrieved_structured_provider_memory is same-provider route-free ProviderBase/Bloc mechanism shape; retrieved_document_hints is sanitized Markdown/private-chat context; retrieved_executed_negative_memory is a same-provider edit/fingerprint that executed without decoded gain. Use these only to choose a materially different current-byte mechanism. Never copy historical literals or treat memory as current proof, and never repeat an identical executed-negative edit without new causal evidence.
 Never invent network facts, URLs, routes, hosts, headers, tokens, cookies or placeholders.
 One edit max:
 - provider_data: {scope,operation,path,value?}
@@ -67,7 +90,9 @@ For kind=function_unit, replace is the NEW FUNCTION BODY ONLY. Never emit or ren
 For kind=block_unit, replace is the NEW IF-BLOCK BODY ONLY. Brain preserves the current if-condition and braces; do not repeat them.
 Existing-file replace <=640 chars unless function_unit; provider_bloc replace <=1200 chars.
 Prefer runtime_template_prior/current runtime reuse before a novel Bloc. A new provider-local mechanism is allowed when current evidence supports it.
-Never cosmetically repeat prior_force_sandbox_failures. force_portfolio_reservations are same-run candidates already reserved for sandbox; do not repeat them. force_validation_feedback requires a materially different valid edit or abstention.
+Never cosmetically repeat prior_force_sandbox_failures. force_portfolio_reservations are same-run candidates already reserved for sandbox; do not repeat them. force_validation_feedback requires a materially different valid edit or abstention. A regex character-class permutation such as [:=] to [=:] and replacement of escaped-separator decoding with split("/").join("/") are semantic no-ops; choose a different observable player/terminal mechanism or abstain.
+current_residential_provider_replay is a byte-matched full-provider execution over a different network, not a playback success. If its debugStage is provider_zero_before_provider_network, investigate invocation, title/episode matching and route selection *before* any HTTP/WAF strategy. Browser content reached is only transport evidence.
+For route/player/media gaps, preserve actual terminal-producing paths in the selected current code. Never replace resolver/crawler/streams.push branches with only a guard, label or episode check. Identity guards must supplement working traversal, not erase it. If current observations cannot justify a concrete alternative terminal path, abstain.
 An avoid_function focus marks a previously tested edit locality with no verified gain; repair an offered neighboring helper instead of rewriting that dispatcher again.
 Abstain only when required current network facts are absent or no complete syntax-safe unit can carry the repair."""
 
@@ -389,6 +414,28 @@ def _reject_causally_empty_deletion(failure_class: str, find: str, replace: str)
         raise ValueError(
             "compact Force traversal repair may not be a pure deletion of existing logic"
         )
+    # A live terminal branch can push multiple resolved/crawled media streams
+    # into the surrounding result. Replacing the whole branch with only an
+    # identity/episode guard is not a repair, even if the new guard changes
+    # bytes and evades simple substring deletion detection. Preserve a
+    # concrete terminal-producing path or use a validated alternate producer.
+    stream_emitter = re.compile(
+        r"\b(?:streams|sources|mediaStreams|playableStreams)\s*\.\s*"
+        r"(?:push|unshift|splice)\s*\("
+    )
+    emitter_count = len(stream_emitter.findall(find))
+    if emitter_count >= 2 and not stream_emitter.search(replace):
+        alternate_producer = re.search(
+            r"\b(?:streams|sources|mediaStreams|playableStreams)\s*"
+            r"(?:(?<![!<>=])=(?!=)|\+=)\s*|"
+            r"\b(?:return|yield)\s+[^;{}]{1,180}",
+            replace,
+        )
+        if not alternate_producer:
+            raise ValueError(
+                "compact Force traversal repair may not be a pure deletion of existing logic "
+                "(all terminal stream producers erased)"
+            )
     # A selected network/helper body that already performs the request and
     # returns its response cannot be replaced by a side-effect-only fragment.
     # Doing so silently turns the helper into an undefined-return path even
@@ -686,7 +733,13 @@ class RejectedForceUnitError(ValueError):
         self.rejected_unit_sha256 = source_sha256
 
 
-def tagged_force_deletion(request: RepairRequest, edit: dict[str, Any] | None, exc: ValueError) -> ValueError:
+def tagged_force_deletion(
+    request: RepairRequest,
+    edit: dict[str, Any] | None,
+    exc: ValueError,
+    *,
+    focus_keywords: tuple[str, ...] = (),
+) -> ValueError:
     """Bind failed Bloc edits to exact source for causal retry diversification."""
     if (
         not isinstance(edit, dict)
@@ -700,7 +753,9 @@ def tagged_force_deletion(request: RepairRequest, edit: dict[str, Any] | None, e
     context = request.provider_context or {}
     source = str(context.get("preferredRuntimeMutationSource") or context.get("runtimeMutationSource") or "")
     try:
-        unit, _ = _force_unit_for_edit(request, source, unit_id)
+        unit, _ = _force_unit_for_edit(
+            request, source, unit_id, focus_keywords=focus_keywords
+        )
     except ValueError:
         return exc
     exact = str(unit.get("source") or "")
@@ -1112,11 +1167,11 @@ def _force_memory_blocks_mutation(
     return _force_memory_blocks_mutations(request, [mutation])
 
 
-def _force_memory_blocks_mutations(
+def _force_memory_block_reason(
     request: RepairRequest,
     mutations: list[dict[str, Any]],
-) -> bool:
-    """Reject an exact already-executed negative mutation on this provider.
+) -> str:
+    """Report exact current-portfolio reservation versus executed failure.
 
     provider_patch remains byte-context-sensitive because the mutation targets an
     authored generator file directly. provider_bloc mutations already carry the
@@ -1126,7 +1181,7 @@ def _force_memory_blocks_mutations(
     """
     scopes = {str(mutation.get("scope") or "") for mutation in mutations}
     if not scopes or not scopes.issubset({"provider_patch", "provider_bloc"}):
-        return False
+        return ""
 
     mutation_fp = _force_stable_fingerprint(mutations)
     context_fp = ""
@@ -1134,13 +1189,13 @@ def _force_memory_blocks_mutations(
         context = request.provider_context or {}
         digests = context.get("registered_patch_sha256")
         if not isinstance(digests, dict):
-            return False
+            return ""
         surfaces = []
         for mutation in mutations:
             path = str(mutation.get("path") or "")
             digest = str(digests.get(path) or "").strip().casefold()
             if not path or not re.fullmatch(r"[0-9a-f]{64}", digest):
-                return False
+                return ""
             surfaces.append({"scope": "provider_patch", "path": path, "sha256": digest})
         context_fp = _force_stable_fingerprint(surfaces)
 
@@ -1161,10 +1216,17 @@ def _force_memory_blocks_mutations(
             if source == "brain-force-portfolio-reservation":
                 # Same-run portfolio candidates are not failures; they are only
                 # reserved so later hypotheses must be causally distinct.
-                return True
-            if int(row.get("consecutiveFailures") or 0) <= 0:
+                return "portfolio_reserved"
+            failures = trusted_count(row.get("consecutiveFailures"))
+            if (failures <= 0
+                    or row.get("executionObserved") is not True
+                    or row.get("materializedMutationObserved") is not True):
+                # Exact executed and materialized bytes are mandatory for
+                # every mutation scope; legacy patch negatives are not proof.
                 continue
-            if row.get("executionObserved") is not True:
+            # An executed child which never exercised the proposed causal
+            # mechanism is not evidence that the hypothesis was disproved.
+            if row.get("causalExerciseObserved") is False:
                 continue
             # Old Brain memories sometimes claimed an executed failure
             # without any child bytes. Never block a viable exact mutation on
@@ -1174,14 +1236,20 @@ def _force_memory_blocks_mutations(
                            "accepted", "verified", "success"}:
                 continue
             if "provider_bloc" in scopes:
-                if row.get("materializedMutationObserved") is True:
-                    return True
-                continue
+                return "executed_negative_memory"
             if str(row.get("mutationContextFingerprint") or "").strip().casefold() == context_fp:
-                return True
-    return False
+                return "executed_negative_memory"
+    return ""
 
 
+
+
+def _force_memory_blocks_mutations(
+    request: RepairRequest,
+    mutations: list[dict[str, Any]],
+) -> bool:
+    """Compatibility boolean for consumers enforcing either safe block."""
+    return bool(_force_memory_block_reason(request, mutations))
 
 
 def _deterministic_complete_line_function_units(source: str) -> list[dict[str, Any]]:
@@ -3700,6 +3768,15 @@ class BrainPlanner:
         experiences, documents, causal_prior, mutation_policy, user = self._prepare(
             request, compact_force=compact_force,
         )
+        source_contract_challenge = bool(
+            request.advisor_only and _source_contract_prompt_witness(request)
+        )
+        generated_prior_strategy = str(causal_prior.get("strategy_prior") or "")
+        generated_prior_strategy_exhausted = bool(
+            request.advisor_only
+            and generated_prior_strategy
+            and strategy_profile_exhausted(request, generated_prior_strategy)
+        )
         if compact_force:
             try:
                 # The production default retains deterministic-first FORCE.
@@ -3825,9 +3902,17 @@ class BrainPlanner:
             )
         else:
             if request.advisor_only:
+                prior_strategy = str(causal_prior.get("strategy_prior") or "")
+                prior_strategy_exhausted = generated_prior_strategy_exhausted
                 schema = advisor_schema_for(
                     request.provider_id,
                     causal_prior,
+                    source_contract_challenge=source_contract_challenge,
+                    strategy_exhausted=prior_strategy_exhausted,
+                    strategy_alternatives=(
+                        available_advisor_strategies(request)
+                        if prior_strategy_exhausted else None
+                    ),
                 )
             else:
                 schema = (
@@ -3840,14 +3925,30 @@ class BrainPlanner:
                     if constrained
                     else REPAIR_PROPOSAL_SCHEMA
                 )
+        system_prompt = (
+            COMPACT_FORCE_SYSTEM_PROMPT
+            if compact_force
+            else (
+                ADVISOR_SOURCE_CONTRACT_SYSTEM_PROMPT
+                if source_contract_challenge
+                else ADVISOR_SYSTEM_PROMPT if request.advisor_only
+                else SYSTEM_PROMPT
+            )
+        )
+        if request.advisor_only and not compact_force:
+            print(
+                "FIELD_BRAIN_ADVISOR_MODEL "
+                f"provider={request.provider_id} user_chars={len(user)} "
+                f"system_chars={len(system_prompt)} total_chars={len(user) + len(system_prompt)} "
+                f"experiences={len(experiences)} documents={len(documents)} "
+                f"max_tokens={getattr(self.backend, 'max_tokens', 'unknown')} "
+                "outcome=starting raw_content_logged=false",
+                flush=True,
+            )
         started = time.monotonic()
         try:
             raw = self.backend.complete(
-                system=(
-                    COMPACT_FORCE_SYSTEM_PROMPT
-                    if compact_force
-                    else (ADVISOR_SYSTEM_PROMPT if request.advisor_only else SYSTEM_PROMPT)
-                ),
+                system=system_prompt,
                 user=user,
                 response_schema=schema,
             )
@@ -3861,6 +3962,17 @@ class BrainPlanner:
                     f"error={type(exc).__name__} "
                     f"max_tokens={getattr(self.backend, 'max_tokens', 'unknown')}"
                 )
+            elif request.advisor_only:
+                print(
+                    "FIELD_BRAIN_ADVISOR_MODEL "
+                    f"provider={request.provider_id} user_chars={len(user)} "
+                    f"system_chars={len(system_prompt)} total_chars={len(user) + len(system_prompt)} "
+                    f"seconds={time.monotonic() - started:.2f} outcome=error "
+                    f"error={type(exc).__name__} "
+                    f"max_tokens={getattr(self.backend, 'max_tokens', 'unknown')} "
+                    "raw_content_logged=false",
+                    flush=True,
+                )
             raise
         if compact_force:
             print(
@@ -3870,6 +3982,16 @@ class BrainPlanner:
                 f"seconds={time.monotonic() - started:.2f} outcome=success "
                 f"max_tokens={getattr(self.backend, 'max_tokens', 'unknown')}"
             )
+        elif request.advisor_only:
+            print(
+                "FIELD_BRAIN_ADVISOR_MODEL "
+                f"provider={request.provider_id} user_chars={len(user)} "
+                f"system_chars={len(system_prompt)} total_chars={len(user) + len(system_prompt)} "
+                f"seconds={time.monotonic() - started:.2f} outcome=success "
+                f"max_tokens={getattr(self.backend, 'max_tokens', 'unknown')} "
+                "raw_content_logged=false",
+                flush=True,
+            )
         parsed = _extract_json(raw)
         if compact_force:
             raw_edit = parsed.get("edit") if isinstance(parsed.get("edit"), dict) else None
@@ -3878,7 +4000,9 @@ class BrainPlanner:
                     request, raw_edit, focus_keywords=force_focus_keywords
                 )
             except ValueError as exc:
-                tagged = tagged_force_deletion(request, raw_edit, exc)
+                tagged = tagged_force_deletion(
+                    request, raw_edit, exc, focus_keywords=force_focus_keywords
+                )
                 if tagged is exc:
                     raise
                 raise tagged from exc
@@ -3951,9 +4075,24 @@ class BrainPlanner:
         prior_confidence = float(causal_prior.get("confidence") or 0.0)
         prior_layer = str(causal_prior.get("target_layer") or "unknown")
         prior_strategy = str(causal_prior.get("strategy_prior") or "")
+        source_contract_challenge = bool(
+            request.advisor_only and _source_contract_prompt_witness(request)
+        )
+        prior_strategy_exhausted = bool(
+            request.advisor_only
+            and prior_strategy
+            and strategy_profile_exhausted(request, prior_strategy)
+        )
+        if source_contract_challenge:
+            print(
+                "FIELD_BRAIN_ADVISOR_PRIOR_CHALLENGE "
+                f"provider={request.provider_id} source_attested=true "
+                "authority=false mutation=false", flush=True,
+            )
 
         if (
             prior_confidence >= 0.90
+            and not source_contract_challenge
             and prior_layer != "unknown"
             and proposal.target_layer != prior_layer
         ):
@@ -3962,7 +4101,9 @@ class BrainPlanner:
             )
         if (
             prior_confidence >= 0.90
+            and not source_contract_challenge
             and prior_strategy
+            and not prior_strategy_exhausted
             and proposal.strategy != prior_strategy
         ):
             raise ValueError(
@@ -3972,16 +4113,62 @@ class BrainPlanner:
         # In real Learning runs the model can repeat a previously executed
         # and rejected experiment despite receiving the negative memory in its
         # prompt. A late publisher rejection wastes the entire bounded slot.
-        # Enforce novelty at the actual advisor decision boundary; keep the
-        # causal layer/strategy fixed and never turn a rotation into proof.
+        # Enforce novelty at the actual advisor decision boundary. Keep the
+        # causal layer fixed; a causally exhausted executor may rotate strategy,
+        # but no rotation ever becomes proof or mutation authority.
         if request.advisor_only and proposal.target_layer == "provider" and not proposal.abstain:
+            exhausted_profiles = exhausted_advisor_profiles(request)
+            selected_profile = profile_for_strategy(proposal.strategy)
+            if prior_strategy_exhausted and (
+                not selected_profile or selected_profile in exhausted_profiles
+            ):
+                proposal.abstain = True
+                proposal.abstain_reason = (
+                    "advisor repeated or failed to replace a causally exhausted executor"
+                )
+                # Retain the rejected experiment only as diagnostic memory. The
+                # abstention prevents execution/publication; preserving the
+                # payload lets later reasoning see what the model tried.
+                print(
+                    "FIELD_BRAIN_ADVISOR_EXHAUSTED_EXECUTOR "
+                    f"provider={request.provider_id} replacement=false "
+                    "abstain=true mutation=false publication=false",
+                    flush=True,
+                )
             blocked = failed_advisor_fingerprints(request)
+            if proposal.abstain:
+                blocked = set()
             if blocked:
                 try:
                     fingerprint = experiment_fingerprint(proposal.experiment)
                 except (KeyError, TypeError, ValueError) as exc:
-                    raise ValueError("advisor experiment lacks a complete bounded schema") from exc
-                if fingerprint in blocked:
+                    if not source_contract_challenge:
+                        raise ValueError("advisor experiment lacks a complete bounded schema") from exc
+                    # The model may identify a NEW source-contract failure
+                    # without knowing how to express a runnable legacy recipe.
+                    # Retain the hypothesis as diagnostic-only instead of
+                    # dropping it as a plan error. Never fabricate a complete
+                    # experiment or grant provider/publication authority.
+                    proposal.abstain = True
+                    proposal.abstain_reason = (
+                        "native-attested source-contract hypothesis has no "
+                        "bounded executable experiment; requires new family "
+                        "Bloc, compilation and official client proof"
+                    )
+                    proposal.experiment = {}
+                    fingerprint = ""
+                    safe_strategy = (
+                        proposal.strategy
+                        if re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", proposal.strategy)
+                        else "sanitized"
+                    )
+                    print(
+                        "FIELD_BRAIN_ADVISOR_SOURCE_HYPOTHESIS_ONLY "
+                        f"provider={request.provider_id} strategy={safe_strategy} "
+                        "experiment_complete=false mutation=false publication=false",
+                        flush=True,
+                    )
+                if fingerprint and fingerprint in blocked:
                     replacement = next_advisor_experiment(request, proposal.strategy)
                     if replacement:
                         selected = experiment_fingerprint(replacement)
@@ -4031,17 +4218,37 @@ class BrainPlanner:
                     if str(value).strip()
                 ),
             )
-            if _force_memory_blocks_mutations(request, proposal.mutations):
+            block_reason = _force_memory_block_reason(request, proposal.mutations)
+            if block_reason == "portfolio_reserved":
+                raise ValueError("model repeated a candidate reserved earlier in portfolio")
+            if block_reason == "executed_negative_memory":
                 raise ValueError("model repeated a candidate blocked by executed negative memory")
 
-        if mutation_policy.get("force_abstain") and not proposal.abstain:
-            raise ValueError("model must abstain under current evidence policy")
-
+        # The model's advisor-only experiment may diagnose Core/client or
+        # UNKNOWN instead of a provider. The prior has already enforced layer
+        # consistency and the mutation validator has already rejected edits
+        # from non-provider layers. Normalize this *non-executable* diagnosis
+        # to an explicit abstention BEFORE the force-abstain policy check:
+        # otherwise real 67movies Qwen output raises "model must abstain",
+        # gets recorded as upstream_model_error and incorrectly schedules a
+        # fallback as if no model had run. Never reclassify provider-layer
+        # forbidden mutations or provider-layer policy violations.
         if proposal.target_layer != "provider" and not proposal.abstain:
             proposal.abstain = True
             proposal.abstain_reason = proposal.abstain_reason or (
                 f"causal layer is {proposal.target_layer}; provider mutation withheld"
             )
+            if request.advisor_only:
+                print(
+                    "FIELD_BRAIN_ADVISOR_NON_PROVIDER_ABSTENTION "
+                    f"provider={request.provider_id} "
+                    f"layer={proposal.target_layer} "
+                    "model_executed=true mutation=false publication=false",
+                    flush=True,
+                )
+
+        if mutation_policy.get("force_abstain") and not proposal.abstain:
+            raise ValueError("model must abstain under current evidence policy")
 
         if mutation_policy.get("force_abstain") and not proposal.abstain_reason:
             proposal.abstain_reason = str(mutation_policy.get("reason") or "insufficient evidence")

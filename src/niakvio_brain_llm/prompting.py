@@ -6,6 +6,14 @@ import re
 from typing import Any
 
 from .contracts import RepairRequest
+from .strict_counts import trusted_count
+from .advisor_experiments import exhausted_advisor_profiles
+from .niakvio_adapter import (
+    _PLAYER_TARGET_STRUCTURE_CLASSES,
+    _PLAYER_TARGET_STRUCTURE_COUNT_LIMITS,
+    _PLAYER_TARGET_REQUEST_SHAPE_COUNT_LIMITS,
+    _PLAYER_TARGET_STRUCTURE_FLAGS,
+)
 from .provider_context import _sanitize_reference_source
 from .private_chat_memory import redact_sensitive
 from .source_units import javascript_function_end, javascript_if_block_span
@@ -38,6 +46,66 @@ def _compact(value: Any, *, depth: int = 0, string_limit: int = 500) -> Any:
     if isinstance(value, (int, float, bool)) or value is None:
         return value
     return _clip(value, string_limit)
+
+def _current_residential_provider_replay(observations: Any) -> dict[str, Any]:
+    """Retain exact-bundle full runtime network differential under CPU clipping.
+
+    The adapter already bound residential replay to the currently published
+    provider JS SHA256. Never forward raw URLs, hostnames, cookies or bodies.
+    A successful browser GET or zero provider request grants no playback proof.
+    """
+    rows = observations if isinstance(observations, list) else []
+    def code(value: Any, limit: int = 80) -> str:
+        val = str(value or "").strip().casefold()[:limit]
+        return val if all(ch.isalnum() or ch in "-_" for ch in val) else ""
+    def num(value: Any) -> int:
+        return min(9999, max(0, value)) if type(value) is int else 0
+    def codes(values: Any) -> list[str]:
+        return [
+            token for raw in (values[:2] if isinstance(values, list) else [])
+            if (token := code(raw))
+        ]
+    for observation in rows:
+        if not isinstance(observation, dict) or observation.get("source") != "waf-client-differential-current":
+            continue
+        value = observation.get("value")
+        if not isinstance(value, dict) or value.get("residentialReplayCurrentBundle") is not True:
+            continue
+        raw_replay = value.get("residentialReplay")
+        if not isinstance(raw_replay, list):
+            continue
+        replay = [
+            {
+                "lane": code(raw.get("lane"), 32),
+                "status": code(raw.get("status")),
+                "debugStage": code(raw.get("debugStage"), 100),
+                "sampleDebugStages": [
+                    token for v in (raw.get("sampleDebugStages") or [])[:3]
+                    if (token := code(v, 100))
+                ],
+                "raw": num(raw.get("raw")),
+                "playable": num(raw.get("playable")),
+                "verified": num(raw.get("verified")),
+                "identitySafe": raw.get("identitySafe") is True,
+            }
+            for raw in raw_replay[:3]
+            if isinstance(raw, dict)
+        ]
+        if not replay:
+            continue
+        return {
+            "source": "matched-current-js-residential-full-provider-runtime",
+            "transport": {
+                "githubBrowserOutcomes": codes(value.get("browserOutcomes")),
+                "residentialBrowserOutcomes": codes(value.get("residentialOutcomes")),
+                "nativeTvTransportStillUnproven": value.get("nativeTvTransportStillUnproven") is True,
+            },
+            "providerRuntime": replay,
+            "playbackProofAuthority": False,
+            "mutateOnlyAfterCurrentCausalDiagnosis": True,
+        }
+    return {}
+
 
 def _compact_force_observation(row: dict[str, Any]) -> dict[str, Any]:
     source = str(row.get("source") or "").strip()
@@ -368,6 +436,225 @@ def compact_document(
         "_document_score": row.get("_document_score"),
     }
 
+def _source_contract_prompt_witness(request: RepairRequest) -> dict[str, Any]:
+    """Reserve one native-attested CI source shape through all prompt shrinking.
+
+    It is *diagnostic only*, not a verified catalogue, player or mutation.
+    A forged standalone independent row cannot enter the LLM prompt.
+    """
+    raw_observations = getattr(request, "observations", None)
+    observations = raw_observations if isinstance(raw_observations, list) else []
+    native = []
+    for obs in observations[:16]:
+        if not isinstance(obs, dict) or obs.get("source") != "official-android-tv-emulator":
+            continue
+        value = obs.get("value")
+        if not isinstance(value, dict):
+            continue
+        if (value.get("client") != "tv"
+                or value.get("historicalOnly") is not True
+                or value.get("appSelected") is not True
+                or value.get("readerEvidenceComplete") is not True
+                or value.get("nativeExtractionZeroObserved") is not True
+                or any(value.get(flag) is not False for flag in (
+                    "proofAuthority", "publicationAuthority",
+                    "nativePlaybackAuthority", "providerMutationAuthority"
+                ))):
+            continue
+        native.append(value)
+
+    for obs in observations[:16]:
+        if not isinstance(obs, dict) or obs.get("source") != "independent-catalogue-source-probe":
+            continue
+        value = obs.get("value")
+        if not isinstance(value, dict):
+            continue
+        digest = str(value.get("currentProviderArtifactSha256") or "")
+        native_run = str(value.get("nativeParentRunId") or "")
+        native_sha = str(value.get("nativeParentSourceSha") or "")
+        fixture = str(value.get("fixture") or "")
+        scope = str(value.get("manifestScope") or "")
+        slug = str(value.get("catalogueSlugUnverified") or "")
+        probe_run = str(value.get("probeRunId") or "")
+        if (value.get("source") != "independent-ci-source-shape"
+                or value.get("independentNetworkNotOfficialClient") is not True
+                or value.get("historicalOnly") is not True
+                or value.get("catalogueIdentityVerified") is not False
+                or value.get("episodeIdentityVerified") is not False
+                or value.get("sourceContractVerifiedOnOfficialTv") is not False
+                or any(value.get(flag) is not False for flag in (
+                    "proofAuthority", "publicationAuthority",
+                    "nativePlaybackAuthority", "providerMutationAuthority"
+                ))
+                or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                or not re.fullmatch(r"[0-9a-f]{40}", native_sha)
+                or not re.fullmatch(r"[0-9]{8,20}", native_run)
+                or not re.fullmatch(r"[0-9]{8,20}", probe_run)
+                or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,125}", slug)):
+            continue
+        if not any(
+            v.get("sourceRunId") == native_run
+            and v.get("sourceNiakvioSha") == native_sha
+            and v.get("providerArtifactSha256") == digest
+            and v.get("fixture") == fixture
+            and v.get("manifestScope") == scope
+            and any(x in {"script_html_2xx", "script_http_missing"}
+                    for x in v.get("nativeSourceScriptShapePatterns") or [])
+            for v in native
+        ):
+            continue
+        for row in (value.get("sourceObservations") or [])[:3]:
+            if not isinstance(row, dict):
+                continue
+            host = str(row.get("originHost") or "")
+            if (not re.fullmatch(
+                r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", host
+            ) or row.get("seasonSourceShape") != "catalogue_inline_token_episode"
+                    or type(row.get("seasonPageStatus")) is not int
+                    or row["seasonPageStatus"] != 200
+                    or row.get("inlineTokenSeasonObserved") is not True):
+                continue
+            witness = {
+                "source": "independent-ci-source-contract-read-only",
+                "officialParentRunId": native_run,
+                "independentProbeRunId": probe_run,
+                "catalogueSlugUnverified": slug,
+                "observedOriginHostUnverified": host,
+                "seasonHtmlShape": "catalogue_inline_token_episode",
+                "legacyJsStatus": (
+                    row.get("legacyScriptStatus")
+                    if type(row.get("legacyScriptStatus")) is int
+                    and 100 <= row.get("legacyScriptStatus") <= 599
+                    else 0
+                ),
+                "sourceContractVerifiedOnOfficialTv": False,
+                "catalogueIdentityVerified": False,
+                "episodeIdentityVerified": False,
+                "proofAuthority": False,
+                "publicationAuthority": False,
+                "nativePlaybackAuthority": False,
+                "providerMutationAuthority": False,
+            }
+            resolver_status = row.get("tokenResolverStatus")
+            resolver_contract = str(row.get("tokenResolverContract") or "")
+            if (
+                type(resolver_status) is int and 0 <= resolver_status <= 599
+                and resolver_contract == "same-origin-api-lien-j-l-v1"
+                and type(row.get("tokenResolverJsonObjectObserved")) is bool
+                and type(row.get("tokenResolverUrlFieldObserved")) is bool
+                and type(row.get("tokenResolverHttpsUrlObserved")) is bool
+            ):
+                witness.update({
+                    "tokenResolverStatus": resolver_status,
+                    "tokenResolverContract": resolver_contract,
+                    "tokenResolverJsonObjectObserved": row["tokenResolverJsonObjectObserved"],
+                    "tokenResolverUrlFieldObserved": row["tokenResolverUrlFieldObserved"],
+                    "tokenResolverHttpsUrlObserved": row["tokenResolverHttpsUrlObserved"],
+                })
+            target_status = row.get("resolvedTargetStatus")
+            target_shape = str(row.get("resolvedTargetShape") or "")
+            structure_class = str(row.get("resolvedTargetPlayerStructureClass") or "")
+            structure_counts = {
+                key: row.get(key)
+                for key in _PLAYER_TARGET_STRUCTURE_COUNT_LIMITS
+            }
+            request_shape_counts = {
+                key: row.get(key)
+                for key in _PLAYER_TARGET_REQUEST_SHAPE_COUNT_LIMITS
+                if key in row
+            }
+            structure_flags = {
+                key: row.get(key)
+                for key in _PLAYER_TARGET_STRUCTURE_FLAGS
+            }
+            structure_valid = (
+                structure_class in _PLAYER_TARGET_STRUCTURE_CLASSES
+                and all(
+                    type(value) is int and 0 <= value <= _PLAYER_TARGET_STRUCTURE_COUNT_LIMITS[key]
+                    for key, value in structure_counts.items()
+                )
+                and all(
+                    type(value) is int and 0 <= value <= _PLAYER_TARGET_REQUEST_SHAPE_COUNT_LIMITS[key]
+                    for key, value in request_shape_counts.items()
+                )
+                and all(type(value) is bool for value in structure_flags.values())
+            )
+            if (
+                type(target_status) is int and 0 <= target_status <= 599
+                and target_shape in {
+                    "hls_manifest", "dash_manifest", "media_binary",
+                    "html_player", "html_page", "json", "javascript",
+                    "text", "empty", "redirect", "http_error",
+                    "transport_error", "oversized",
+                }
+                and all(type(row.get(key)) is bool for key in (
+                    "resolvedTargetDirectMediaObserved",
+                    "resolvedTargetPlayerEmbedObserved",
+                    "resolvedTargetSameOrigin",
+                    "resolvedTargetRedirectObserved",
+                ))
+                and structure_valid
+            ):
+                witness.update({
+                    "resolvedTargetStatus": target_status,
+                    "resolvedTargetShape": target_shape,
+                    "resolvedTargetDirectMediaObserved": row["resolvedTargetDirectMediaObserved"],
+                    "resolvedTargetPlayerEmbedObserved": row["resolvedTargetPlayerEmbedObserved"],
+                    "resolvedTargetSameOrigin": row["resolvedTargetSameOrigin"],
+                    "resolvedTargetRedirectObserved": row["resolvedTargetRedirectObserved"],
+                    "resolvedTargetPlayerStructureClass": structure_class,
+                    **structure_counts,
+                    **request_shape_counts,
+                    **structure_flags,
+                })
+            return witness
+    return {}
+
+
+
+def _portfolio_source_prompt_witness(request: RepairRequest) -> dict[str, Any]:
+    """Survive CPU prompt compaction with a bounded non-authoritative enum.
+
+    A source HTTP response in GitHub is not TV reachability or movie identity.
+    Nothing from the original resolver URLs or arbitrary model text passes.
+    """
+    for obs in (getattr(request, "observations", None) or [])[:60]:
+        if not isinstance(obs, dict) or obs.get("source") != "independent-portfolio-source-probe":
+            continue
+        r = obs.get("value")
+        if not (isinstance(r, dict)
+                and r.get("source") == "independent-github-source-diagnostic-only"
+                and r.get("historicalOnly") is True
+                and r.get("officialClientVerified") is False
+                and r.get("state") in {
+                    "validated", "site_validated", "retained_last_known_good",
+                    "hub_unresolved", "direct_unresolved", "pending_confirmation", "inconclusive",
+                }
+                and r.get("sourceKind") in {
+                    "hub", "telegram_public", "redirect", "source_redirect",
+                    "search_confirmed", "curated_direct", "unknown",
+                }
+                and type(r.get("candidateCount")) is int
+                and 0 <= r["candidateCount"] <= 64
+                and all(r.get(k) is False for k in (
+                    "proofAuthority", "publicationAuthority", "nativePlaybackAuthority",
+                    "providerMutationAuthority",
+                ))):
+            continue
+        return {
+            "state": r["state"], "sourceKind": r["sourceKind"],
+            "candidateCount": r["candidateCount"],
+            "historicalOnly": True, "officialClientVerified": False,
+            "sourceAction": (
+                "independently_verify_player_extraction_and_native_media"
+                if r["state"] in {"validated", "site_validated"}
+                else "reconcile_domain_authority_or_network_environment"
+            ),
+            "mutationAuthority": False, "nativePlaybackAuthority": False,
+        }
+    return {}
+
+
 def build_prompt_payload(
     request: RepairRequest,
     experiences: list[dict[str, Any]],
@@ -399,7 +686,18 @@ def build_prompt_payload(
         model_policy["allowed_scopes"] = []
         model_policy["advisor_only"] = True
 
-    if mutation_allowed:
+    if advisor_only:
+        # Fleet-scale targeted guidance runs on CPU. Current causal evidence and
+        # one nearest execution prior are enough to choose the next abstract
+        # experiment; generic documents are useful for research but add prefill
+        # latency without mutation authority. Keep one prior so RAG still
+        # participates, then fall back to the essential-current-evidence shape
+        # below when the serialized request remains too large.
+        experience_limit = 1
+        document_limit = 0
+        experience_text_limit = 280
+        document_text_limit = 0
+    elif mutation_allowed:
         # Force is a code/data synthesis phase, not a research pass. Current
         # provider bytes + current failure evidence + one nearest experience are
         # enough; broad docs/private history only increase prefill latency and
@@ -414,7 +712,11 @@ def build_prompt_payload(
         experience_text_limit = 420 if high_confidence else 600
         document_text_limit = 650 if high_confidence else 900
 
+    source_contract_witness = _source_contract_prompt_witness(request)
+    portfolio_source_witness = _portfolio_source_prompt_witness(request)
     payload = {
+        **({"source_contract_witness": source_contract_witness} if source_contract_witness else {}),
+        **({"portfolio_source_witness": portfolio_source_witness} if portfolio_source_witness else {}),
         "request": compact_request(
             request,
             high_confidence=high_confidence,
@@ -441,6 +743,11 @@ def build_prompt_payload(
             "document_limit": document_limit,
         },
     }
+    if advisor_only:
+        exhausted = sorted(exhausted_advisor_profiles(request))
+        if exhausted:
+            provider_context = payload["request"].setdefault("provider_context", {})
+            provider_context["exhausted_advisor_profiles"] = exhausted
 
     # Leave room inside a 4096-token llama.cpp context for the system prompt,
     # schema grammar and completion. Optional retrieval prose is dropped before
@@ -485,6 +792,7 @@ def build_prompt_payload(
                     "same_provider_execution_prior",
                     "current_structure_evidence", "runtime_variant_coverage",
                     "runtime_template_prior", "advisor_experiment_history",
+                    "exhausted_advisor_profiles",
                 }
             }
             history = request_payload["provider_context"].get("advisor_experiment_history")
@@ -492,8 +800,9 @@ def build_prompt_payload(
                 request_payload["provider_context"]["advisor_experiment_history"] = history[-2:]
         payload["causal_prior"] = _compact(payload["causal_prior"], string_limit=220)
         payload["mutation_policy"] = _compact(payload["mutation_policy"], string_limit=220)
-    if encoded_size() > 7600 and advisor_only:
-        # Guidance-only requests may still exceed the first-pass bound when the
+    advisor_cpu_target_chars = 5200
+    if encoded_size() > advisor_cpu_target_chars and advisor_only:
+        # Guidance-only requests may still exceed the fleet CPU target when the
         # current census/structure evidence is itself rich. Do not discard the
         # provider case or silently fall back to generic deterministic repair.
         # Rebuild the payload from essential *current* evidence only, preserving
@@ -520,6 +829,11 @@ def build_prompt_payload(
         if isinstance(history, list) and history:
             essential_context["advisor_experiment_history"] = [
                 _compact(history[-1], string_limit=100)
+            ]
+        exhausted = current_context.get("exhausted_advisor_profiles")
+        if isinstance(exhausted, list) and exhausted:
+            essential_context["exhausted_advisor_profiles"] = [
+                _clip(value, 80) for value in exhausted[:8]
             ]
 
         priority = {
@@ -574,7 +888,7 @@ def build_prompt_payload(
         payload["context_budget"]["document_limit"] = 0
         payload["context_budget"]["essential_current_evidence"] = True
 
-    if encoded_size() > 7600 and advisor_only:
+    if encoded_size() > advisor_cpu_target_chars and advisor_only:
         # Last deterministic reduction: retain the two strongest current
         # observations and the three causal provider-context contracts, but
         # cap both width and depth. Real provider evidence can contain nested
@@ -617,6 +931,7 @@ def build_prompt_payload(
                 "current_structure_evidence",
                 "route_contract",
                 "same_provider_execution_prior",
+                "exhausted_advisor_profiles",
             }
         }
         payload["causal_prior"] = tiny(payload.get("causal_prior") or {})
@@ -627,6 +942,9 @@ def build_prompt_payload(
         # Refuse to create an oversized request rather than let llama.cpp reject it.
         raise ValueError("advisor prompt payload exceeded bounded context budget")
     payload["context_budget"]["serialized_user_chars"] = encoded_size()
+    payload["context_budget"]["target_serialized_user_chars"] = (
+        advisor_cpu_target_chars if advisor_only else 7600
+    )
     payload["context_budget"]["max_serialized_user_chars"] = 7600
     return payload
 
@@ -1042,6 +1360,21 @@ def _force_window_kwargs_for_request(request: RepairRequest) -> dict[str, int]:
         for row in (request.observations or [])
     )
     context = request.provider_context or {}
+    failure = str(request.failure_class or "").strip().casefold()
+    # The first route-proven synthesis stays on the strict dispatcher/parser
+    # pair. Once two different exact units have been rejected, continuing to
+    # offer only that pair cannot produce a new causal edit. Expand the same
+    # source-backed call graph rather than retrying a known no-op indefinitely.
+    rejected_route_hashes = {
+        str(row.get("rejected_unit_sha256") or "").strip().casefold()
+        for row in (request.observations or [])
+        if isinstance(row, dict)
+        and row.get("stage") == "force_validation_feedback"
+        and row.get("reason") in {"no_op", "causally_empty_deletion"}
+        and re.fullmatch(r"[0-9a-f]{64}",
+                         str(row.get("rejected_unit_sha256") or "").strip().casefold())
+    }
+    expanded_route_graph = failure == "route_proven_gap" and len(rejected_route_hashes) >= 2
     template_prior = context.get("runtime_template_prior")
     if (
         isinstance(template_prior, dict)
@@ -1054,6 +1387,8 @@ def _force_window_kwargs_for_request(request: RepairRequest) -> dict[str, int]:
             # Do not refill the admission surface with downstream validators.
             return {'max_chars': 2000, 'max_windows': 2,
                     'max_units': len(selection['seed_admission_functions'])}
+        if expanded_route_graph:
+            return {"max_chars": 1600, "max_windows": 2, "max_units": 4}
         if str(request.failure_class or '').casefold() == 'variant_coverage_gap' and non_improving_functions(
             context.get('preferredRuntimeMutationSource'), context.get('live_runtime_evidence') or {}
         ):
@@ -1071,7 +1406,8 @@ def _force_window_kwargs_for_request(request: RepairRequest) -> dict[str, int]:
             "max_windows": 1,
             "max_units": 2,
         }
-    failure = str(request.failure_class or "").strip().casefold()
+    if expanded_route_graph:
+        return {"max_chars": 1600, "max_windows": 2, "max_units": 4}
     # Route-proven gaps are dominated by one route/search dispatcher plus
     # its strongest selector/parser callee. Keep exactly that causal pair on
     # both initial and validation attempts. Chain/media gaps retain the wider
@@ -1912,12 +2248,35 @@ def _bounded_force_hosted_negative_hints(
     expected = str(provider_id or "").strip().casefold()
     hints = []
     for row in reversed(rows or []):
-        if not isinstance(row, dict) or row.get("source") != "hosted-executed-negative":
+        if not isinstance(row, dict) or row.get("source") not in {
+            "hosted-executed-negative", "official-tv-executed-negative"
+        }:
             continue
         providers = row.get("providers") or []
         if expected not in providers or row.get("result") != "rejected_executed_no_improvement":
             continue
         if row.get("proof_authority") is not False or row.get("prior_only") is not True:
+            continue
+        if row.get("source") == "official-tv-executed-negative":
+            candidate = str(row.get("candidate_js_sha256") or "").strip().casefold()
+            source_sha = str(row.get("source_niakvio_sha") or "").strip().casefold()
+            client_sha = str(row.get("official_client_sha") or "").strip().casefold()
+            if not re.fullmatch(r"[a-f0-9]{64}", candidate) or not all(
+                re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (source_sha, client_sha)
+            ):
+                continue
+            hints.append({
+                "mechanism": "native_blocking_bridge_defeats_js_promise_hedge",
+                "candidate_sha256_prefix": candidate[:16],
+                "outcome": "executed_zero_streams_no_decoded_gain",
+                "scope": "client_transport_and_common_providerbase",
+                "historical_sha_not_current_proof": True,
+                "proof_authority": False,
+                "provider_mutation_authority": False,
+                "do_not_repeat_js_only_hedge_without_nonblocking_host_bridge": True,
+            })
+            if len(hints) == 2:
+                break
             continue
         fingerprint = str(row.get("mutation_fingerprint") or "").strip().casefold()
         mechanism = str(row.get("strategy") or "").strip().casefold()
@@ -2011,6 +2370,34 @@ def _bounded_force_document_hints(
     if public:
         result.append(public[0])
     return result[:2]
+
+
+def compact_force_portfolio_reservations(
+    reservations: list[dict[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Retain four bounded same-run hypotheses without confusing them with executions.
+
+    The verifier knows *all* reserved mutation fingerprints. Compact prompts
+    must preserve their causal labels as well, even under a 5.6K character
+    budget. Never retain source bytes or give these hypotheses proof authority.
+    """
+    return [
+        {
+            "mutationFingerprintPrefix": str(row.get("mutationFingerprint") or "")[:16],
+            "reservedMechanisms": [
+                {
+                    key: _clip(mechanism[key], 72)
+                    for key in ("scope", "operation", "family", "path")
+                    if key in mechanism
+                }
+                for mechanism in (row.get("reservedMechanisms") or [])[:1]
+                if isinstance(mechanism, dict)
+            ],
+            "reservation_not_execution": True,
+        }
+        for row in (reservations or [])[-4:]
+        if isinstance(row, dict)
+    ]
 
 
 def build_force_prompt_payload(
@@ -2232,7 +2619,7 @@ def build_force_prompt_payload(
         {
             "lastReason": _clip(row.get("lastReason"), 180),
             "lastOutcome": _clip(row.get("lastOutcome"), 60),
-            "consecutiveFailures": int(row.get("consecutiveFailures") or 0),
+            "consecutiveFailures": trusted_count(row.get("consecutiveFailures")),
             "executionObserved": row.get("executionObserved") is True,
             **{
                 key: row[key]
@@ -2301,6 +2688,9 @@ def build_force_prompt_payload(
             else {}
         ),
         "current_observations": observations,
+        **({
+            "current_residential_provider_replay": current_replay
+        } if (current_replay := _current_residential_provider_replay(request.observations)) else {}),
         **({
             "function_identity_retry_policy": (
                 "Selected function identity is immutable. For function_unit, replace must contain "
@@ -2516,7 +2906,9 @@ def build_force_prompt_payload(
         payload["current_observations"] = payload["current_observations"][:2]
     if prompt_chars() > soft_limit:
         payload["prior_force_sandbox_failures"] = payload["prior_force_sandbox_failures"][:1]
-        payload["force_portfolio_reservations"] = payload["force_portfolio_reservations"][:1]
+        payload["force_portfolio_reservations"] = compact_force_portfolio_reservations(
+            payload["force_portfolio_reservations"]
+        )
         for field in ("runtime_variant_coverage", "current_route_contract",
                       "current_provider_structure", "runtime_template_prior"):
             value = payload.get(field)
